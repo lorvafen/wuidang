@@ -1,0 +1,903 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>가자! 위당관으로!</title>
+<style>
+/* Layout: 가운데 정렬된 밝은 캔버스 위에 흰 카드. 파란색은 상호작용(버튼·링크·활성 상태)에만, 구분은 그림자 대신 여백과 옅은 회색 선으로. 결과 단계는 2단. */
+:root{
+  --canvas:#f8f9fa; --card:#ffffff; --ink:#202124; --ink2:#3c4043; --muted:#5f6368; --mist:#dadce0; --focus:#c4c6c7;
+  --blue:#1a73e8; --blue-deep:#1967d2; --tint:#e8f0fe;
+  --ok:#188038; --ok-soft:#e6f4ea; --late:#c5221f; --late-soft:#fce8e6;
+  --warn:#b06000; --warn-soft:#fef7e0;
+  --m-sub2:#1e8e3e; --m-sub3:#e8710a; --m-subg:#3e9e96; --m-bus:#1a73e8; --m-walk:#dadce0; --m-shuttle:#f29900; --m-taxi:#7b5cc4; --m-wait:#f1f3f4;
+  --f-display:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;
+  --f-text:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--ink);font-family:var(--f-text);font-size:16px;line-height:1.56;letter-spacing:.272px}
+.mono{font-variant-numeric:tabular-nums;letter-spacing:0}
+.wrap{max-width:600px;margin:0 auto;padding-block:24px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:24px}
+body[data-view="result"] .wrap{max-width:1080px}
+
+/* 상단 */
+.top{display:flex;align-items:center;gap:12px}
+.brand{font-family:var(--f-display);font-size:18px;font-weight:500;color:var(--ink);display:flex;align-items:center;gap:12px;letter-spacing:0}
+.brand::before{content:"";width:32px;height:32px;border-radius:8px;background:var(--tint);box-shadow:inset 0 0 0 9px var(--tint),inset 0 0 0 16px var(--blue)}
+.brand small{font-family:var(--f-text);font-size:12px;font-weight:400;color:var(--muted);letter-spacing:.432px}
+
+/* 단계: 알약 탭 */
+.steps-nav{display:flex;list-style:none;margin:0;padding:4px;border:1px solid var(--mist);border-radius:9999px;background:var(--card);width:max-content;max-width:100%;gap:2px}
+.steps-nav li{flex:1}
+.steps-nav button{width:100%;border:none;background:none;border-radius:9999px;padding:6px 16px;color:var(--muted);font:inherit;font-size:14px;letter-spacing:.238px;cursor:pointer;white-space:nowrap}
+.steps-nav button b{font-weight:500;margin-right:4px}
+.steps-nav button[aria-current="step"]{background:var(--canvas);color:var(--ink);font-weight:500}
+.steps-nav button.done{color:var(--blue)}
+.steps-nav button:disabled{cursor:default;color:var(--focus)}
+
+h1{font-family:var(--f-display);font-size:28px;line-height:1.2;font-weight:400;letter-spacing:-.168px;margin:0;text-wrap:balance}
+.lede{margin:-12px 0 0;color:var(--muted);font-size:16px}
+section.step{display:flex;flex-direction:column;gap:24px}
+section.step[hidden]{display:none}
+.panel{background:var(--card);border:1px solid var(--mist);border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:20px}
+.q{display:flex;flex-direction:column;gap:8px}
+.q > .lab,.lab{font-weight:500;color:var(--ink2);font-size:16px}
+.hint{font-size:12px;letter-spacing:.432px;color:var(--muted);margin:0;line-height:1.5}
+.ex{font-size:12px;color:var(--blue);font-weight:500;letter-spacing:.432px}
+.row{display:flex;gap:8px;align-items:center}
+input[type=time],input[type=text],select{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--mist);border-radius:4px;padding:8px 12px;min-width:0;font-variant-numeric:tabular-nums}
+input[type=time]{flex:1}
+input:focus,select:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 2px var(--focus)}
+button:focus-visible,summary:focus-visible,label:focus-within{outline:2px solid var(--blue);outline-offset:2px}
+
+/* 버튼: 알약 */
+button{font:inherit;cursor:pointer}
+.primary,.link,#nowBtn{height:40px;padding:0 24px;border-radius:200px;font-size:14px;font-weight:500;letter-spacing:.238px;display:inline-flex;align-items:center;justify-content:center}
+.primary{background:var(--blue);color:#fff;border:none}
+.primary:hover{background:var(--blue-deep)}
+.link,#nowBtn{background:transparent;border:1px solid var(--mist);color:var(--blue)}
+.link:hover,#nowBtn:hover{background:var(--canvas);border-color:var(--blue)}
+.actions{display:flex;gap:16px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+
+/* 1단계 */
+.stops{display:flex;flex-direction:column;gap:8px}
+.stop{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;border:1px solid var(--mist);border-radius:16px;padding:12px 16px;background:var(--card)}
+.stop.on{border-color:var(--blue);background:var(--tint)}
+.stop input[type=checkbox]{width:18px;height:18px;accent-color:var(--blue)}
+.stop .nm{font-weight:500;cursor:pointer;color:var(--ink)}
+.stop .nm small{display:block;font-weight:400;color:var(--muted);font-size:12px;letter-spacing:.432px}
+.min{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted);letter-spacing:.238px}
+.min input{width:64px;text-align:right}
+.stop:not(.on) .min{visibility:hidden}
+.more summary{cursor:pointer;color:var(--blue);font-size:14px;padding:4px 0;text-decoration:underline;text-underline-offset:2px}
+.more .stops{margin-top:8px}
+
+/* 2단계 */
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border:1px solid var(--mist);border-radius:16px;cursor:pointer}
+.switch b{font-weight:500}
+.switch input{width:20px;height:20px;accent-color:var(--blue)}
+.switch small{display:block;color:var(--muted);font-size:12px;letter-spacing:.432px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chips label{border:1px solid var(--mist);border-radius:9999px;padding:6px 16px;cursor:pointer;font-size:14px;color:var(--ink2);position:relative}
+.chips input{position:absolute;opacity:0;pointer-events:none}
+.chips label:has(input:checked){background:var(--tint);border-color:var(--blue);color:var(--blue-deep);font-weight:500}
+.errors{background:var(--late-soft);color:var(--late);border-radius:16px;padding:12px 16px;font-size:14px}
+.errors ul{margin:4px 0 0;padding-left:18px}
+
+/* 3단계: 2단 */
+.res-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+.res-main{display:flex;flex-direction:column;gap:16px;min-width:0}
+@media (min-width:800px){
+  .res-grid{grid-template-columns:minmax(0,1fr) 300px;align-items:start}
+  .ttside{position:sticky;top:calc(env(safe-area-inset-top,0px) + 16px);max-height:calc(100vh - 32px);overflow:auto}
+}
+.cond{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:16px;color:var(--ink2)}
+.cond b{font-weight:500;color:var(--ink)}
+.note{border-radius:16px;padding:16px 20px;font-size:14px;color:var(--ink2);letter-spacing:.238px}
+.note strong{display:block;font-weight:500;color:var(--ink);font-size:16px}
+.note.good{background:var(--ok-soft)}
+.note.info{background:var(--warn-soft)}
+
+.rcs{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--mist);border-radius:24px;overflow:hidden}
+.rc{position:relative;padding:24px;border-top:1px solid var(--mist);display:flex;flex-direction:column;gap:10px}
+.rc:first-child{border-top:none}
+.rc.best{background:var(--tint)}
+.rc.taxi{background:var(--late-soft);border:1px solid var(--late);border-radius:24px}
+.rc.dim .rc-dur,.rc.dim .rc-arr{color:var(--muted)}
+.rc-tag{font-size:12px;font-weight:500;color:var(--blue);letter-spacing:.432px}
+.rc.taxi .rc-tag{color:var(--late)}
+.rc-name{font-weight:500;font-size:16px;color:var(--ink)}
+.rc-sub{font-weight:400;color:var(--muted);font-size:12px;margin-left:6px;letter-spacing:.432px}
+.rc-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.rc-dur{font-family:var(--f-display);font-size:18px;letter-spacing:0}
+.rc-dur b{font-size:36px;font-weight:400;letter-spacing:-.2px;font-variant-numeric:tabular-nums}
+.rc-arr{font-size:16px;color:var(--ink2);padding-left:12px;border-left:1px solid var(--mist);font-variant-numeric:tabular-nums}
+.rc-leave{font-size:14px;color:var(--muted);letter-spacing:.238px}
+.rc-leave b{color:var(--ink);font-weight:500;font-size:16px}
+.bar{display:flex;gap:2px;height:20px;border-radius:9999px;overflow:hidden;background:var(--canvas)}
+.seg{min-width:6px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#fff;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums;letter-spacing:0}
+.m-sub2{--c:var(--m-sub2)} .m-sub3{--c:var(--m-sub3)} .m-subg{--c:var(--m-subg)} .m-bus{--c:var(--m-bus)}
+.m-walk{--c:var(--m-walk)} .m-shuttle{--c:var(--m-shuttle)} .m-taxi{--c:var(--m-taxi)} .m-wait{--c:var(--m-wait)}
+.seg{background:var(--c)}
+.seg.m-walk,.seg.m-wait{color:var(--ink2)}
+.seg.m-wait{background:repeating-linear-gradient(135deg,var(--m-wait) 0 4px,var(--mist) 4px 6px)}
+.sls{display:flex;flex-direction:column;gap:6px}
+.sl{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink2);letter-spacing:.238px}
+.badge{display:inline-block;font-size:12px;font-weight:500;color:#fff;background:var(--c);border-radius:4px;padding:1px 8px;white-space:nowrap;letter-spacing:.2px}
+.badge.m-walk,.badge.m-wait{color:var(--ink2)}
+.why{font-size:14px;color:var(--muted);margin:0;letter-spacing:.238px}
+.pill{display:inline-block;font-size:12px;font-weight:500;padding:2px 10px;border-radius:9999px;letter-spacing:.432px}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}
+.pill.late{background:var(--late-soft);color:var(--late)}
+.pill.na{background:var(--canvas);color:var(--muted)}
+.more2 summary{cursor:pointer;color:var(--blue);font-size:14px;width:max-content;text-decoration:underline;text-underline-offset:2px}
+.tl{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:52px 18px minmax(0,1fr);column-gap:10px}
+.tl li{display:contents}
+.tt-time{font-size:12px;color:var(--muted);text-align:right;align-self:center;font-variant-numeric:tabular-nums}
+.node .tt-time{color:var(--ink);font-size:14px}
+.dot{width:12px;height:12px;border-radius:50%;border:2px solid var(--blue);background:var(--card);justify-self:center;align-self:center}
+.node.start .dot{background:var(--ok);border-color:var(--ok)}
+.node.end .dot{background:var(--late);border-color:var(--late)}
+.node .tx{padding:4px 0}
+.node .tx b{font-weight:500}
+.line{justify-self:center;width:4px;background:var(--c);min-height:30px;border-radius:2px}
+.leg.m-walk .line,.leg.m-wait .line{background:none;border-left:3px dotted var(--focus);width:0}
+.leg .tx{padding:6px 0;font-size:14px;color:var(--muted);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+
+/* 오른쪽 시간표 */
+.ttside{background:var(--card);border:1px solid var(--mist);border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.tts-h{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}
+.tts-h b{font-family:var(--f-display);font-weight:500;font-size:18px}
+.ttside .lab{font-size:12px;font-weight:500;color:var(--muted);margin-top:10px;letter-spacing:.432px}
+.hr{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;align-items:start;padding:4px 0;border-top:1px solid var(--mist)}
+.hr .h{font-weight:500;font-size:14px;padding-top:2px;font-variant-numeric:tabular-nums}
+.hr .ms{display:flex;flex-wrap:wrap;gap:4px}
+.hr .ms span{font-size:13px;padding:1px 6px;border-radius:9999px;background:var(--canvas);color:var(--ink2);font-variant-numeric:tabular-nums}
+.hr .ms span.on{background:var(--m-shuttle);color:#fff;font-weight:500}
+.hr .ms span.past{opacity:.4}
+.hr.gap .ms{font-size:12px;color:var(--late)}
+.usedl{list-style:none;margin:0 0 4px;padding:12px 16px;background:var(--warn-soft);border-radius:16px;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink2)}
+.on-dot{font-weight:500;color:var(--ink)}
+.basis{font-size:12px;color:var(--muted);letter-spacing:.432px}
+.basis summary{cursor:pointer}
+.basis p{margin:6px 0 0}
+.basis a,a{color:var(--blue);text-underline-offset:2px}
+.basis a:hover{color:var(--blue-deep)}
+@media (max-width:420px){.steps-nav button{padding:6px 10px}.rc{padding:20px}.panel{padding:20px}}
+/* ===== 모바일 우선 압축 (한 화면에 담기) ===== */
+body{font-size:14px;line-height:1.45;letter-spacing:.2px}
+.wrap{padding-block:10px 16px;gap:10px;max-width:480px}
+.top{justify-content:space-between;gap:8px;flex-wrap:nowrap}
+.brand{font-size:15px;gap:8px;white-space:nowrap}
+.brand::before{width:22px;height:22px;border-radius:6px;box-shadow:inset 0 0 0 6px var(--tint),inset 0 0 0 11px var(--blue)}
+.brand small{display:none}
+.steps-nav{padding:3px;width:auto}
+.steps-nav button{padding:4px 10px;font-size:12px}
+section.step{gap:10px}
+.head{display:flex;flex-direction:column;gap:2px}
+h1{font-size:20px;line-height:1.25}
+.lede{margin:0;font-size:13px}
+.panel{padding:12px;gap:10px;border-radius:20px}
+.q{gap:4px}
+.q > .lab,.lab{font-size:13px}
+.hint{font-size:11px;letter-spacing:.3px}
+input[type=time],input[type=text],select{font-size:15px;padding:6px 10px}
+.primary,.link,#nowBtn{height:36px;padding:0 18px;font-size:13px}
+.actions{gap:10px}
+.stops{gap:6px}
+.stop{padding:7px 12px;border-radius:14px;gap:2px 10px}
+.stop .nm{font-size:14px}
+.stop .nm small{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.min{font-size:12px}
+.min input{width:54px}
+.more summary{font-size:12px;padding:0}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mini{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:500;color:var(--ink2)}
+.switch{padding:8px 12px;border-radius:14px}
+.chips{gap:6px}
+.chips label{padding:4px 12px;font-size:13px}
+.row #nowBtn{padding:0 12px}
+
+.res-grid{gap:10px}
+.res-main{gap:8px}
+.cond{font-size:13px;gap:2px 8px}
+.cond-good{color:var(--ok);font-weight:500;font-size:12px}
+.note{padding:8px 12px;border-radius:12px;font-size:12px}
+.rc{padding:12px 14px;gap:6px;border-radius:20px;border:1px solid var(--blue)}
+.rc.taxi{border-color:var(--late)}
+.rc-head{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.rc-tag{font-size:11px}
+.rc-name{font-size:14px}
+.rc-sub{font-size:11px;margin:0}
+.rc-top{gap:2px 10px}
+.rc-dur{font-size:14px}
+.rc-dur b{font-size:26px}
+.rc-arr{font-size:14px;padding-left:10px}
+.rc-leave{font-size:12px}
+.rc-leave b{font-size:14px}
+.bar{height:16px}
+.seg{font-size:10px}
+.sls{gap:3px}
+.sl{font-size:12px}
+.badge{font-size:11px;padding:0 6px}
+.why{font-size:12px;line-height:1.4}
+.more2 summary{font-size:12px}
+.tl{margin-top:6px;grid-template-columns:44px 14px minmax(0,1fr)}
+.node .tt-time{font-size:12px}
+.node .tx{padding:2px 0;font-size:13px}
+.leg .tx{padding:3px 0;font-size:12px}
+.line{min-height:20px}
+
+.r2s{background:var(--card);border:1px solid var(--mist);border-radius:20px;overflow:hidden}
+.r2-cap{display:flex;justify-content:space-between;padding:6px 14px 0;font-size:11px;color:var(--muted);letter-spacing:.3px}
+.r2{border-top:1px solid var(--mist)}
+.r2-cap + .r2{border-top:none}
+.r2 summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:8px;align-items:center;padding:8px 14px}
+.r2 summary::-webkit-details-marker{display:none}
+.r2-name{font-weight:500;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r2-leave{font-size:11px;color:var(--muted)}
+.r2-leave b{color:var(--ink2);font-weight:500;font-size:12px}
+.r2-arr{font-size:15px;font-weight:500}
+.r2-body{padding:0 14px 10px;display:flex;flex-direction:column;gap:6px}
+
+.ttside{padding:10px 14px;border-radius:20px;gap:2px}
+.tts-h{flex-direction:row;align-items:baseline;gap:8px;margin-bottom:2px}
+.tts-h b{font-size:14px}
+.tts-all{margin-left:auto;border:none;background:none;color:var(--blue);font-size:12px;padding:0;text-decoration:underline;text-underline-offset:2px}
+.usedl{flex-direction:row;flex-wrap:wrap;gap:2px 12px;padding:6px 10px;border-radius:10px;font-size:11px;margin:0 0 2px}
+.ttside .lab{font-size:11px;margin-top:4px}
+.hr{padding:2px 0;grid-template-columns:24px minmax(0,1fr)}
+.hr .h{font-size:12px}
+.hr .ms{gap:3px}
+.hr .ms span{font-size:11px;padding:0 5px}
+/* 모바일: 관련 시간대만 */
+.ttside:not(.all) .hr:not(.rel),.ttside:not(.all) .lab:not(.rel),.ttside:not(.all) .full-only{display:none}
+.basis{font-size:11px}
+
+@media (min-width:800px){
+  .wrap{max-width:1040px;padding-block:20px 32px;gap:16px}
+  body[data-view="setup"] .wrap,body[data-view="today"] .wrap{max-width:560px}
+  .res-grid{grid-template-columns:minmax(0,1fr) 300px;gap:16px}
+  .ttside .hr,.ttside .lab,.ttside .full-only{display:grid}
+  .ttside .lab,.ttside .full-only{display:block}
+  .tts-all{display:none}
+}
+.lab-row{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:24px}
+.lab-row #nowBtn{height:22px;padding:0 10px;font-size:11px}
+.pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.pair > *{min-width:0}
+.pair .q input[type=time]{display:block;width:100%;min-width:0;max-width:100%;-webkit-appearance:none;appearance:none;height:40px;text-align:left}
+input[type=time]::-webkit-date-and-time-value{text-align:left}
+input[type=time]::-webkit-datetime-edit{padding:0}
+@media (min-width:800px){
+  .ttside:not(.all) .hr:not(.rel){display:grid}
+  .ttside:not(.all) .lab:not(.rel),.ttside:not(.all) .full-only{display:block}
+}
+.waitflag{color:var(--warn);font-weight:500}
+/* 날씨 (확장 E1~E3) */
+.wx{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;font-size:13px;line-height:1.45;color:var(--ink2);background:var(--canvas);border-radius:12px;padding:8px 12px;margin:0}
+.wx b{font-weight:500;color:var(--ink)}
+.wx.rain{background:var(--warn-soft);color:var(--warn)}
+.wx.rain b{color:var(--warn)}
+.wx.fail{color:var(--muted)}
+.wx .src{margin-left:auto;font-size:11px;color:var(--muted);letter-spacing:.3px}
+.switch small .auto{color:var(--warn);font-weight:500}
+.tmr{color:var(--blue);font-weight:500}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="top">
+    <span class="brand">가자! 위당관으로!<small>시안 v2</small></span>
+    <ol class="steps-nav" aria-label="단계">
+      <li><button type="button" data-go="setup"><b>1</b>내 경로</button></li>
+      <li><button type="button" data-go="today"><b>2</b>오늘</button></li>
+      <li><button type="button" data-go="result"><b>3</b>결과</button></li>
+    </ol>
+  </div>
+
+  <!-- 1단계 -->
+  <section class="step" id="v-setup" hidden>
+    <div class="head">
+      <h1>어디서 내릴 수 있나요?</h1>
+      <p class="lede">내릴 수 있는 곳을 고르고 집에서 그곳까지 걸리는 시간을 넣어 주세요. 처음 한 번만 하면 돼요.</p>
+    </div>
+    <div class="panel">
+      <div class="stops" id="stopsMain"></div>
+      <details class="more"><summary>다른 하차 지점 더 보기</summary><div class="stops" id="stopsExt"></div></details>
+      <div class="pair">
+        <label class="mini" for="taxiMin"><span>택시로 성암관까지</span><span class="min"><input type="text" inputmode="numeric" id="taxiMin">분</span></label>
+        <label class="mini" for="usualMin"><span>평소 위당관까지</span><span class="min"><input type="text" inputmode="numeric" id="usualMin">분</span></label>
+      </div>
+      <p class="hint">택시는 모든 경로가 늦을 때만, 평소 시간은 비교용이에요. <span class="ex">예시값</span> 강남권 출발 가정 · 주소는 묻지 않고 이 브라우저에만 저장해요.</p>
+      <div class="errors" id="err-setup" hidden></div>
+    </div>
+    <div class="actions">
+      <button type="button" class="link" id="resetBtn">예시값으로</button>
+      <button type="button" class="primary" id="toToday">다음</button>
+    </div>
+  </section>
+
+  <!-- 2단계 -->
+  <section class="step" id="v-today" hidden>
+    <div class="head"><h1>오늘 몇 시 수업이에요?</h1></div>
+    <div class="panel">
+      <p class="wx" id="wx" role="status" aria-live="polite"></p>
+      <div class="pair">
+        <div class="q">
+          <div class="lab-row"><label class="lab" for="classT">수업 시작</label></div>
+          <input type="time" id="classT" value="09:00">
+        </div>
+        <div class="q">
+          <div class="lab-row"><label class="lab" for="depT">집에서 나갈 시각</label><button type="button" id="nowBtn">지금</button></div>
+          <input type="time" id="depT">
+        </div>
+      </div>
+      <p class="hint" id="depHint"></p>
+      <div class="q">
+        <span class="lab" id="bufLab">몇 분 일찍 도착할까요?</span>
+        <div class="chips" role="radiogroup" aria-labelledby="bufLab">
+          <label><input type="radio" name="buf" value="0" checked>딱 맞게</label>
+          <label><input type="radio" name="buf" value="5">5분</label>
+          <label><input type="radio" name="buf" value="10">10분</label>
+          <label><input type="radio" name="buf" value="15">15분</label>
+        </div>
+      </div>
+      <label class="switch" for="rain">
+        <span><b>비 오는 날</b><small id="rainSub">늦지 않으면 걷기보다 셔틀을 먼저 안내해요</small></span>
+        <input type="checkbox" id="rain">
+      </label>
+      <div class="errors" id="err-today" hidden></div>
+    </div>
+    <div class="actions">
+      <button type="button" class="link" data-go="setup">← 내 경로</button>
+      <button type="button" class="primary" id="toResult">계산하기</button>
+    </div>
+  </section>
+
+  <!-- 3단계 -->
+  <section class="step" id="v-result" hidden aria-live="polite">
+    <div id="resultBody"></div>
+    <div class="actions">
+      <button type="button" class="link" data-go="today">← 조건 바꾸기</button>
+      <button type="button" class="link" data-go="setup">내 경로 수정</button>
+    </div>
+  </section>
+</div>
+
+<script>
+/* ===== 계산 로직 (화면과 분리) ===== */
+const toMin = s => { const [h,m] = s.split(':').map(Number); return h*60+m; };
+const fmt = m => { m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0'); };
+
+const AM = ['08:05','08:13','08:21','08:29','08:37','08:45','08:53','09:01','09:09','09:17','09:25','09:35','09:45','09:55','10:05','10:15','10:25','10:35','10:45'].map(toMin);
+const PM = ['12:35','12:45','12:55'].concat([13,14,15,16,17,18].flatMap(h => [5,15,25,35,45,55].map(m => String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')))).map(toMin);
+const SHUTTLE = AM.concat(PM);
+
+const K = {
+  hubRide: 7,        // 백양누리 탑승 → 위당관 도착
+  hubWalk: 14,       // 백양누리 → 위당관 도보 (카카오 추정)
+  hubShuttleWalk: 4, // 셔틀 이용 시 걷는 시간(하차 후)
+  gbkCatch: 8,       // 백양누리 출발 후 이 시간 안에 경복궁역에 있어야 탑승 (이른 쪽 가정)
+  gbkBoard: 10,      // 백양누리 출발 후 경복궁역 출발 (추정)
+  gbkToRoom: 13,     // 경복궁역 → 위당관 (11~13분 중 최댓값)
+  gbkWalk: 3,
+  taxiWalk: 2        // 성암관 → 위당관
+};
+
+const STOPS = [
+  {id:'sinchon',  name:'신촌역',           sub:'2호선 · 백양누리 경유', kind:'hub', toHub:11},
+  {id:'yonsei',   name:'연세대학교앞',      sub:'정문 앞 버스정류장 · 백양누리 경유', kind:'hub', toHub:4},
+  {id:'ewha',     name:'이대후문',          sub:'버스 · 동문 쪽으로 도보', kind:'walk', walk:19},
+  {id:'gbk',      name:'경복궁역',          sub:'3호선 · 오전 셔틀', kind:'gbk'},
+  {id:'post',     name:'서대문우체국',      sub:'버스 · 서문 쪽으로 도보 · 확장', kind:'walk', walk:19},
+  {id:'yeonhui',  name:'연희교차로',        sub:'버스 · 서문 쪽으로 도보 · 확장', kind:'walk', walk:22},
+  {id:'gyeongui', name:'신촌역(경의중앙선)', sub:'도보 · 확장', kind:'walk', walk:26}
+];
+
+function shuttleState(t){
+  if (t > AM[AM.length-1] && t < PM[0]) return 'gap';
+  if (t > PM[PM.length-1]) return 'end';
+  return 'run';
+}
+
+function planAt(stop, pre, D, deadline, rain){
+  const A = D + pre;
+  if (stop.kind === 'walk') return {ok:true, mode:'walk', drop:A, arrive:A+stop.walk, walkMin:stop.walk};
+  if (stop.kind === 'hub'){
+    const B = A + stop.toHub;
+    const walkArr = B + K.hubWalk;
+    const T = SHUTTLE.find(t => t >= B);
+    const state = shuttleState(B);
+    const base = {ok:true, drop:A, hub:B, state};
+    const walk = {...base, mode:'walk', arrive:walkArr, walkMin:stop.toHub + K.hubWalk};
+    if (T === undefined) return walk;
+    const sh = {...base, mode:'shuttle', board:T, wait:T-B, arrive:T+K.hubRide, walkMin:stop.toHub + K.hubShuttleWalk};
+    walk.altBoard = T; walk.altArrive = sh.arrive; walk.wait = T-B;
+    sh.altArrive = walkArr;
+    if (rain){
+      if (sh.arrive <= deadline) return {...sh, byRain: sh.arrive > walkArr};
+      if (walkArr <= deadline) return {...walk, rainFallback:true};
+    }
+    return sh.arrive <= walkArr ? sh : walk;
+  }
+  // 경복궁역 (오전만)
+  const T = AM.find(t => A <= t + K.gbkCatch);
+  if (T === undefined) return {ok:false, drop:A, reason:'오전 셔틀이 끝난 시간이에요. 경복궁역 셔틀은 오전에만 다녀요.'};
+  return {ok:true, mode:'gbk', drop:A, base:T, board:T+K.gbkBoard, arrive:T+K.gbkBoard+K.gbkToRoom, walkMin:K.gbkWalk};
+}
+
+function latestDeparture(stop, pre, deadline, rain){
+  for (let D = deadline; D >= deadline - 360; D--){
+    const p = planAt(stop, pre, D, deadline, rain);
+    if (p.ok && p.arrive <= deadline) return {D, plan:p};
+  }
+  return null;
+}
+function latestShuttleDeparture(stop, pre, deadline){
+  if (stop.kind === 'walk') return null;
+  for (let D = deadline; D >= deadline - 360; D--){
+    const A = D + pre;
+    if (stop.kind === 'hub'){
+      const B = A + stop.toHub; const T = SHUTTLE.find(t => t >= B);
+      if (T !== undefined && T + K.hubRide <= deadline) return D;
+    } else {
+      const T = AM.find(t => A <= t + K.gbkCatch);
+      if (T !== undefined && T + K.gbkBoard + K.gbkToRoom <= deadline) return D;
+    }
+  }
+  return null;
+}
+
+function evaluate(cfg, classT, D, buffer, rain){
+  const deadline = classT - buffer;
+  const routes = STOPS.filter(s => cfg.stops[s.id] && cfg.stops[s.id].on).map(s => {
+    const pre = cfg.stops[s.id].min;
+    const plan = planAt(s, pre, D, deadline, rain);
+    const latest = latestDeparture(s, pre, deadline, rain);
+    const latestSh = rain ? latestShuttleDeparture(s, pre, deadline) : null;
+    const onTime = plan.ok && plan.arrive <= deadline;
+    return {stop:s, pre, plan, latest, latestSh, onTime};
+  });
+  const onTime = routes.filter(r => r.onTime);
+  const late = routes.filter(r => !r.onTime);
+  if (rain) onTime.sort((a,b) => a.plan.walkMin - b.plan.walkMin || b.latest.D - a.latest.D);
+  else onTime.sort((a,b) => b.latest.D - a.latest.D || a.plan.arrive - b.plan.arrive);
+  late.sort((a,b) => (a.plan.ok ? a.plan.arrive : 1e9) - (b.plan.ok ? b.plan.arrive : 1e9));
+  const taxi = {arrive: D + cfg.taxi + K.taxiWalk};
+  taxi.onTime = taxi.arrive <= deadline;
+  const latests = routes.filter(r => r.latest).map(r => r.latest.D);
+  const bestLatest = latests.length ? Math.max(...latests) : null;
+  const extra = bestLatest === null ? null : bestLatest - (deadline - cfg.usual);
+  return {deadline, routes:onTime.concat(late), anyOnTime:onTime.length > 0, taxi, extra, bestLatest};
+}
+// 내일 기준: 경로마다 '늦어도 나갈 시각'에 나간다고 보고 계산
+function evaluateTomorrow(cfg, classT, buffer, rain){
+  const deadline = classT - buffer;
+  const routes = STOPS.filter(s => cfg.stops[s.id] && cfg.stops[s.id].on).map(s => {
+    const pre = cfg.stops[s.id].min;
+    const latest = latestDeparture(s, pre, deadline, rain);
+    const latestSh = rain ? latestShuttleDeparture(s, pre, deadline) : null;
+    if (!latest) return {stop:s, pre, plan:{ok:false, drop:deadline, reason:'이 수업 시각에는 이 경로로 맞출 수 없어요.'}, latest:null, latestSh, onTime:false, D:deadline};
+    return {stop:s, pre, plan:latest.plan, latest, latestSh, onTime:true, D:latest.D};
+  });
+  const onTime = routes.filter(r => r.onTime), late = routes.filter(r => !r.onTime);
+  if (rain) onTime.sort((a,b) => a.plan.walkMin - b.plan.walkMin || b.latest.D - a.latest.D);
+  else onTime.sort((a,b) => b.latest.D - a.latest.D || a.plan.arrive - b.plan.arrive);
+  const taxi = {arrive: deadline, onTime: true};
+  const bestLatest = onTime.length ? Math.max(...onTime.map(r => r.latest.D)) : null;
+  const extra = bestLatest === null ? null : bestLatest - (deadline - cfg.usual);
+  const D0 = onTime.length ? Math.min(...onTime.map(r => r.D)) : deadline - cfg.taxi - K.taxiWalk;
+  return {deadline, routes: onTime.concat(late), anyOnTime: onTime.length > 0, taxi, extra, bestLatest, D0};
+}
+/* ===== 계산 로직 끝 ===== */
+
+/* ===== 날씨 판정 (화면·통신과 분리된 순수 함수, 확장 E2) =====
+   fcst: 단기예보 항목 배열 [{fcstDate:'20261112', fcstTime:'0800', category:'PTY', fcstValue:'1'}, ...]
+   ncst: 초단기실황 항목 배열 [{category:'PTY', obsrValue:'0'}, ...] (없으면 null)
+   date: 'YYYYMMDD' (판정할 날), refMin: 판정 시각(분) = 마감 시각 − 15분
+   now : {date:'YYYYMMDD', min: 현재 시각(분)} — 예보가 이미 지난 시간대는 실황으로 대신한다 */
+const WX_REF_BEFORE = 15;   // 백양누리 도착 시각의 대표값: 마감 시각 − 15분
+const PTY_NAME = {0:'없음', 1:'비', 2:'비/눈', 3:'눈', 4:'소나기', 5:'빗방울', 6:'빗방울·눈날림', 7:'눈날림'};
+const SKY_NAME = {1:'맑음', 3:'구름많음', 4:'흐림'};
+const pad2 = n => String(n).padStart(2, '0');
+function fcstValue(fcst, date, hour, cat){
+  const it = (fcst || []).find(i => i.fcstDate === date && i.fcstTime === pad2(hour) + '00' && i.category === cat);
+  return it ? String(it.fcstValue) : null;
+}
+function ncstValue(ncst, cat){
+  const it = (ncst || []).find(i => i.category === cat);
+  return it ? String(it.obsrValue) : null;
+}
+function judgeRain(fcst, ncst, date, refMin, now){
+  const h = Math.floor(refMin / 60);
+  const hours = [h - 1, h, h + 1].filter(x => x >= 0 && x <= 23);
+  const checked = [];
+  hours.forEach(x => {
+    let pty = fcstValue(fcst, date, x, 'PTY'), src = '예보';
+    if (pty === null && now && date === now.date && x === Math.floor(now.min / 60)){ pty = ncstValue(ncst, 'PTY'); src = '실황'; }
+    if (pty !== null) checked.push({hour: x, pty, src});
+  });
+  const rain = checked.length ? checked.some(c => c.pty !== '0') : null;
+  return {rain, hours, checked};
+}
+/* ===== 날씨 판정 끝 ===== */
+
+/* ===== 화면 ===== */
+const EXAMPLE = {
+  stops: {sinchon:{on:true,min:35}, yonsei:{on:false,min:45}, ewha:{on:true,min:50}, gbk:{on:true,min:30},
+          post:{on:false,min:45}, yeonhui:{on:false,min:45}, gyeongui:{on:false,min:40}},
+  taxi: 20, usual: 60
+};
+const MAIN = ['sinchon','yonsei','ewha','gbk'];
+const $ = id => document.getElementById(id);
+let saved = false;
+let cfg = load();
+
+function load(){
+  try { const s = localStorage.getItem('wuidang-cfg'); if (s){ const c = JSON.parse(s); if (c && c.stops){ saved = true; return c; } } } catch(e){}
+  return JSON.parse(JSON.stringify(EXAMPLE));
+}
+function save(){ try { localStorage.setItem('wuidang-cfg', JSON.stringify(cfg)); saved = true; } catch(e){} }
+
+function stopRow(s){
+  const c = cfg.stops[s.id] || {on:false, min:''};
+  return `<div class="stop ${c.on ? 'on' : ''}" id="row-${s.id}">
+    <input type="checkbox" id="on-${s.id}" ${c.on ? 'checked' : ''}>
+    <label class="nm" for="on-${s.id}">${s.name}<small>${s.sub}</small></label>
+    <span class="min"><input type="text" inputmode="numeric" id="min-${s.id}" value="${c.min}" aria-label="집에서 ${s.name}까지 걸리는 시간(분)">분</span>
+  </div>`;
+}
+function buildSetup(){
+  $('stopsMain').innerHTML = STOPS.filter(s => MAIN.includes(s.id)).map(stopRow).join('');
+  $('stopsExt').innerHTML = STOPS.filter(s => !MAIN.includes(s.id)).map(stopRow).join('');
+  $('taxiMin').value = cfg.taxi; $('usualMin').value = cfg.usual;
+}
+document.addEventListener('change', e => {
+  const m = e.target.id && e.target.id.match(/^on-(.+)$/);
+  if (m) $('row-' + m[1]).classList.toggle('on', e.target.checked);
+});
+
+function readSetup(errs){
+  const num = (v, label) => {
+    const t = String(v).trim();
+    if (!/^\d+$/.test(t) || +t < 1 || +t > 240){ errs.push(`${label}: 1~240 사이의 숫자(분)로 넣어 주세요. 지금 값: “${t || '빈칸'}”`); return null; }
+    return +t;
+  };
+  const next = {stops:{}};
+  STOPS.forEach(s => {
+    const on = $('on-' + s.id).checked, raw = $('min-' + s.id).value;
+    const min = on ? num(raw, `집 → ${s.name}`) : raw.trim();
+    next.stops[s.id] = {on, min: (min === null ? raw : (on ? min : (/^\d+$/.test(min) ? +min : min)))};
+  });
+  next.taxi = num($('taxiMin').value, '택시 시간');
+  next.usual = num($('usualMin').value, '평소 시간');
+  if (!STOPS.some(s => next.stops[s.id].on)) errs.push('내릴 수 있는 곳을 하나 이상 골라 주세요.');
+  return next;
+}
+function showErr(id, errs){
+  const el = $(id);
+  el.hidden = !errs.length;
+  el.innerHTML = errs.length ? `<b>다음으로 넘어가지 않았어요.</b><ul>${errs.map(e => `<li>${e}</li>`).join('')}</ul>` : '';
+}
+
+/* 화면 전환 (주소창 #setup / #today / #result) */
+const VIEWS = ['setup','today','result'];
+let reached = saved ? 2 : 1;
+function go(v){ if (location.hash !== '#' + v) location.hash = v; else show(v); }
+function show(v){
+  if (!VIEWS.includes(v)) v = saved ? 'today' : 'setup';
+  if (v === 'result' && !lastResult) v = 'today';
+  const idx = VIEWS.indexOf(v);
+  reached = Math.max(reached, idx + 1);
+  VIEWS.forEach((name, i) => { $('v-' + name).hidden = name !== v; }); document.body.dataset.view = v;
+  document.querySelectorAll('.steps-nav button').forEach((b, i) => {
+    b.toggleAttribute('aria-current', i === idx); if (i === idx) b.setAttribute('aria-current','step');
+    b.classList.toggle('done', i < idx);
+    b.disabled = i + 1 > reached || (i === 2 && !lastResult);
+  });
+  window.scrollTo(0, 0);
+  if (v === 'today') loadWeather();
+}
+window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b && !b.disabled) go(b.dataset.go); });
+
+$('toToday').addEventListener('click', () => {
+  const errs = []; const next = readSetup(errs); showErr('err-setup', errs);
+  if (errs.length) return;
+  cfg = next; save();
+  reached = Math.max(reached, 2); go('today');
+});
+$('resetBtn').addEventListener('click', () => { cfg = JSON.parse(JSON.stringify(EXAMPLE)); buildSetup(); showErr('err-setup', []); });
+
+/* 나갈 시각: 기본값은 현재 시각. 수업 시각이 이미 지났으면 '내일 기준'(경로마다 늦어도 나갈 시각)으로 계산.
+   이용자가 나갈 시각을 직접 넣으면 그 시각 그대로 계산한다. */
+let depAuto = true, tomorrow = false;
+function setNow(){
+  depAuto = true;
+  const n = new Date(); const nowM = n.getHours() * 60 + n.getMinutes();
+  const classT = $('classT').value ? toMin($('classT').value) : 540;
+  tomorrow = nowM >= classT;
+  if (tomorrow){
+    $('depT').value = '';
+    $('depHint').textContent = '수업 시각이 지나서 내일 기준으로 계산해요. 경로마다 늦어도 나갈 시각을 보여드려요. 나갈 시각을 직접 넣으면 그 시각으로 계산해요.';
+  } else {
+    $('depT').value = fmt(nowM); $('depHint').textContent = '현재 시각이에요.';
+  }
+}
+$('nowBtn').addEventListener('click', () => setNow());
+$('depT').addEventListener('input', () => { depAuto = false; tomorrow = false; $('depHint').textContent = $('depT').value ? '직접 넣은 시각으로 계산해요.' : ''; });
+$('classT').addEventListener('input', () => { if (depAuto) setNow(); });
+
+/* ===== 날씨 불러오기 (확장 E1·E3) =====
+   브라우저는 우리 서버 함수 /api/weather 만 부른다. 기상청 인증키는 서버 환경변수(KMA_KEY)에만 있다. */
+const ymdOf = d => `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`;
+let wx = {state: 'idle'};          // idle · loading · ok · fail
+async function loadWeather(){
+  if (wx.state === 'loading' || (wx.state === 'ok' && Date.now() - wx.at < 10 * 60000)){ applyWx(); return; }
+  wx = {state: 'loading'}; applyWx();
+  try {
+    const res = await fetch('/api/weather', {cache: 'no-store'});
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.reason || 'error');
+    wx = {state: 'ok', ncst: j.ncst, fcst: j.fcst, at: Date.now()};
+  } catch(e){ wx = {state: 'fail'}; }
+  applyWx();
+}
+
+/* 비 오는 날: 예보로 자동 켜기. 이용자가 직접 바꾸면 그 선택을 따른다. */
+let rainManual = false, rainAuto = false;
+$('rain').addEventListener('change', () => { rainManual = true; rainAuto = false; applyWx(); });
+const hh = h => pad2(h) + '시';
+function applyWx(){
+  const el = $('wx'), sub = $('rainSub');
+  el.className = 'wx';
+  sub.textContent = '늦지 않으면 걷기보다 셔틀을 먼저 안내해요';
+  if (wx.state === 'idle' || wx.state === 'loading'){ el.innerHTML = '날씨를 불러오는 중…'; return; }
+  if (wx.state === 'fail'){
+    el.classList.add('fail');
+    el.innerHTML = '날씨를 불러오지 못했어요. 비 오는 날은 직접 골라 주세요.';
+    if (rainAuto && !rainManual){ $('rain').checked = false; rainAuto = false; }
+    return;
+  }
+  const classT = $('classT').value ? toMin($('classT').value) : 540;
+  const buffer = +document.querySelector('input[name=buf]:checked').value;
+  const n = new Date(), nowInfo = {date: ymdOf(n), min: n.getHours() * 60 + n.getMinutes()};
+  const day = new Date(n); if (tomorrow) day.setDate(day.getDate() + 1);
+  const date = ymdOf(day), refMin = classT - buffer - WX_REF_BEFORE, h = Math.floor(refMin / 60);
+  const j = judgeRain(wx.fcst, wx.ncst, date, refMin, nowInfo);
+  // 기온·하늘: 오늘은 실황 기온, 내일은 등교 시간 예보
+  let head;
+  if (tomorrow){
+    const t = fcstValue(wx.fcst, date, h, 'TMP'), sky = fcstValue(wx.fcst, date, h, 'SKY'), pty = fcstValue(wx.fcst, date, h, 'PTY');
+    head = `내일 ${hh(h)} 연세대 <b>${t !== null ? t + '°C' : '–'}</b> · ${pty && pty !== '0' ? PTY_NAME[pty] : (SKY_NAME[sky] || '–')}`;
+  } else {
+    const t = ncstValue(wx.ncst, 'T1H'), pty = ncstValue(wx.ncst, 'PTY');
+    const sky = fcstValue(wx.fcst, nowInfo.date, Math.floor(nowInfo.min / 60) + 1, 'SKY');
+    head = `지금 연세대 <b>${t !== null ? Math.round(+t) + '°C' : '–'}</b> · ${pty && pty !== '0' ? PTY_NAME[pty] : (SKY_NAME[sky] || '–')}`;
+  }
+  const span = `${hh(j.hours[0])}~${hh(j.hours[j.hours.length - 1])}`;
+  const verdict = j.rain === null ? `등교 시간(${span}) 예보가 아직 없어요` : j.rain ? `<b>등교 시간(${span}) 비 예보 있음</b>` : `등교 시간(${span}) 비 예보 없음`;
+  el.innerHTML = `<span>${head} · ${verdict}</span><span class="src">자료: 기상청</span>`;
+  if (j.rain) el.classList.add('rain');
+  if (!rainManual){
+    if (j.rain && !$('rain').checked){ $('rain').checked = true; rainAuto = true; }
+    else if (!j.rain && rainAuto){ $('rain').checked = false; rainAuto = false; }
+  }
+  if (rainAuto && $('rain').checked) sub.innerHTML = '<span class="auto">비 예보가 있어 자동으로 켰어요.</span> 끌 수 있어요';
+}
+['classT', 'depT'].forEach(id => $(id).addEventListener('input', () => applyWx()));
+document.querySelectorAll('input[name=buf]').forEach(r => r.addEventListener('change', () => applyWx()));
+$('nowBtn').addEventListener('click', () => applyWx());
+/* ===== 날씨 끝 ===== */
+
+let lastResult = null;
+$('toResult').addEventListener('click', () => {
+  const errs = [];
+  if (!$('classT').value) errs.push('수업 시작 시각을 넣어 주세요.');
+  if (!$('depT').value && !tomorrow) errs.push('집에서 나갈 시각을 넣어 주세요.');
+  showErr('err-today', errs);
+  if (errs.length) return;
+  const classT = toMin($('classT').value);
+  const buffer = +document.querySelector('input[name=buf]:checked').value, rain = $('rain').checked;
+  if (tomorrow){
+    const res = evaluateTomorrow(cfg, classT, buffer, rain);
+    lastResult = {res, D: res.D0, classT, buffer, rain, rainAuto, tomorrow: true};
+  } else {
+    const D = toMin($('depT').value);
+    lastResult = {res: evaluate(cfg, classT, D, buffer, rain), D, classT, buffer, rain, rainAuto, tomorrow: false};
+  }
+  renderResult(); reached = 3; go('result');
+});
+
+/* ===== 결과: 경로 카드(구간 막대 + 상세 타임라인) ===== */
+const MODE = {
+  sub2:   {label:'2호선',  cls:'m-sub2'},
+  sub3:   {label:'3호선',  cls:'m-sub3'},
+  subg:   {label:'경의중앙', cls:'m-subg'},
+  bus:    {label:'버스',   cls:'m-bus'},
+  walk:   {label:'도보',   cls:'m-walk'},
+  wait:   {label:'대기',   cls:'m-wait'},
+  shuttle:{label:'셔틀',   cls:'m-shuttle'},
+  taxi:   {label:'택시',   cls:'m-taxi'}
+};
+const FIRST_MODE = {sinchon:'sub2', gbk:'sub3', gyeongui:'subg', yonsei:'bus', ewha:'bus', post:'bus', yeonhui:'bus'};
+const SH_RIDE_HUB = 3;   // 백양누리 → 청송대 삼거리 탑승
+const SH_RIDE_GBK = 10;  // 경복궁역 → 성암관 탑승 (13분 중 도보 3분 제외)
+
+function legsOf(r, D){
+  const p = r.plan, s = r.stop, L = [];
+  L.push({m:FIRST_MODE[s.id] || 'bus', a:D, b:p.drop, from:'집', to:s.name, note:'직접 입력한 시간'});
+  if (!p.ok) return L;
+  if (s.kind === 'walk'){
+    L.push({m:'walk', a:p.drop, b:p.arrive, from:s.name, to:'위당관', note:`${s.walk}분 · 카카오맵 추정`});
+  } else if (s.kind === 'hub'){
+    if (p.mode === 'walk'){
+      L.push({m:'walk', a:p.drop, b:p.arrive, from:s.name, to:'위당관', note:`백양누리 경유 · ${s.toHub + K.hubWalk}분`});
+    } else {
+      L.push({m:'walk', a:p.drop, b:p.hub, from:s.name, to:'백양누리', note:`${s.toHub}분`});
+      if (p.wait > 0) L.push({m:'wait', a:p.hub, b:p.board, from:'백양누리', to:'백양누리', note:`셔틀 ${fmt(p.board)} 출발까지 ${p.wait}분`});
+      L.push({m:'shuttle', a:p.board, b:p.board + SH_RIDE_HUB, from:'백양누리', to:'청송대 삼거리', note:`${fmt(p.board)} 출발`});
+      L.push({m:'walk', a:p.board + SH_RIDE_HUB, b:p.arrive, from:'청송대 삼거리', to:'위당관', note:`${p.arrive - p.board - SH_RIDE_HUB}분`});
+    }
+  } else {
+    if (p.board > p.drop) L.push({m:'wait', a:p.drop, b:p.board, from:'경복궁역', to:'경복궁역', note:`셔틀 약 ${fmt(p.board)} 도착까지 (추정)`});
+    L.push({m:'shuttle', a:p.board, b:p.board + SH_RIDE_GBK, from:'경복궁역 1번 출구', to:'성암관', note:'도로 상황에 따라 8~10분'});
+    L.push({m:'walk', a:p.board + SH_RIDE_GBK, b:p.arrive, from:'성암관', to:'위당관', note:`${p.arrive - p.board - SH_RIDE_GBK}분`});
+  }
+  return L;
+}
+function taxiLegs(D){
+  return [{m:'taxi', a:D, b:D + cfg.taxi, from:'집', to:'성암관', note:'입력한 예상 시간'},
+          {m:'walk', a:D + cfg.taxi, b:D + cfg.taxi + K.taxiWalk, from:'성암관', to:'위당관', note:`${K.taxiWalk}분`}];
+}
+
+const dur = m => m >= 60 ? `<b>${Math.floor(m/60)}</b>시간 <b>${m % 60}</b>분` : `<b>${m}</b>분`;
+function bar(L){
+  return `<div class="bar" aria-hidden="true">` + L.map(l => {
+    const min = l.b - l.a;
+    return `<span class="seg ${MODE[l.m].cls}" style="flex-grow:${Math.max(min, 1)}">${min >= 4 ? min + '분' : ''}</span>`;
+  }).join('') + `</div>`;
+}
+function summaryLegs(L){
+  // 네이버식 요약: 탈것 구간만 한 줄씩
+  return L.filter(l => l.m !== 'walk' && l.m !== 'wait').map(l => {
+    const mm = MODE[l.m];
+    const right = l.m === 'shuttle'
+      ? `<span class="mono">${fmt(l.a)}</span> 탑승${l.from.startsWith('경복궁') ? ' (추정)' : ''} → ${l.to} 하차`
+      : `${l.to}${l.m === 'taxi' ? '' : ' 하차'}`;
+    return `<div class="sl"><span class="badge ${mm.cls}">${mm.label}</span><span>${l.m === 'shuttle' ? l.from + ' · ' : ''}${right}</span></div>`;
+  }).join('');
+}
+function timeline(L){
+  let h = `<ol class="tl">`;
+  h += `<li class="node start"><span class="tt-time mono">${fmt(L[0].a)}</span><span class="dot"></span><span class="tx"><b>집 출발</b></span></li>`;
+  L.forEach((l, i) => {
+    const mm = MODE[l.m], min = l.b - l.a;
+    h += `<li class="leg ${mm.cls}"><span class="tt-time">${min}분</span><span class="line"></span><span class="tx"><span class="badge ${mm.cls}">${mm.label}</span> ${l.note}</span></li>`;
+    const last = i === L.length - 1;
+    if (l.m === 'wait') return;
+    const nm = last ? '위당관 도착' : (l.m === 'walk' || l.m === 'wait' ? l.to : l.to + (l.m === 'taxi' ? ' 도착' : ' 하차'));
+    h += `<li class="node ${last ? 'end' : ''}"><span class="tt-time mono">${fmt(l.b)}</span><span class="dot"></span><span class="tx"><b>${nm}</b></span></li>`;
+  });
+  return h + `</ol>`;
+}
+
+const WAIT_LONG = 15; // 경복궁역에서 이 시간 이상 기다리면 표시
+const gbkWait = r => (r.stop.kind === 'gbk' && r.plan.ok) ? r.plan.board - r.plan.drop : 0;
+
+function why(r){
+  const p = r.plan, s = r.stop;
+  if (!p.ok) return p.reason;
+  if (s.kind === 'hub'){
+    if (p.state === 'gap') return '이 시간에는 백양누리 셔틀이 없어요(10:45~12:35). 걸어 올라가야 해요.';
+    if (p.state === 'end') return '오늘 셔틀 운행이 끝났어요. 걸어 올라가야 해요.';
+    if (p.mode === 'shuttle' && p.byRain) return `비 오는 날이라 셔틀로 안내해요. 걸으면 ${fmt(p.altArrive)} 도착으로 조금 빠르지만 셔틀로도 늦지 않아요.`;
+    if (p.mode === 'shuttle') return `백양누리에서 ${p.wait}분 기다렸다 셔틀을 타면 ${fmt(p.arrive)}, 걸으면 ${fmt(p.altArrive)} 도착이라 셔틀이 빠르거나 같아요.`;
+    if (p.rainFallback) return `셔틀로 가면 ${fmt(p.altArrive)} 도착이라 늦어요. 걸어가세요.`;
+    if (p.altBoard !== undefined) return `다음 셔틀이 ${fmt(p.altBoard)}(대기 ${p.wait}분)라 기다리면 ${fmt(p.altArrive)} 도착이에요. 바로 걷는 게 빨라요.`;
+  }
+  if (s.kind === 'gbk'){
+    const w = gbkWait(r);
+    const longWait = w >= WAIT_LONG ? `경복궁역에서 약 ${w}분 기다려야 해요.${r.latest ? ` 늦어도 ${fmt(r.latest.D)}에 나가면 돼요.` : ''} ` : '';
+    return `${longWait}경복궁역 셔틀은 출발 시각이 정해져 있지 않아 약 ${fmt(p.board)}로 추정했어요. 일찍 올 수 있으니 ${fmt(p.base + K.gbkCatch)}까지는 역에 있어야 해요.`;
+  }
+  return `${s.name}에서 위당관까지 도보 약 ${s.walk}분(카카오맵 추정).`;
+}
+function pill(r, deadline){
+  const p = r.plan;
+  if (!p.ok) return '<span class="pill na">이용 불가</span>';
+  const d = deadline - p.arrive;
+  return d >= 0 ? `<span class="pill ok">${d === 0 ? '딱 맞게' : d + '분 여유'}</span>` : `<span class="pill late">${-d}분 늦음</span>`;
+}
+
+function routeCard(r, res, D, rain){
+  const D2 = r.D ?? D, p = r.plan, L = legsOf(r, D2);
+  const rainSh = rain && r.latestSh !== null && r.latest && r.latestSh !== r.latest.D ? ` · 셔틀로 가려면 <b class="mono">${fmt(r.latestSh)}</b>` : '';
+  return `<article class="rc best">
+    <div class="rc-head"><span class="rc-tag">추천</span><span class="rc-name">${r.stop.name} 경유</span><span class="rc-sub">${r.stop.sub}</span></div>
+    <div class="rc-top"><span class="rc-dur">${dur(p.arrive - D2)}</span><span class="rc-arr">${fmt(p.arrive)} 도착</span>${pill(r, res.deadline)}</div>
+    <div class="rc-leave">늦어도 <b class="mono">${fmt(r.latest.D)}</b> 출발${rainSh}${gbkWait(r) >= WAIT_LONG ? ` · <span class="waitflag">경복궁역 ${gbkWait(r)}분 대기</span>` : ''}</div>
+    ${bar(L)}
+    <div class="sls">${summaryLegs(L)}</div>
+    <p class="why">${why(r)}</p>
+    <details class="more2"><summary>상세보기</summary>${timeline(L)}</details>
+  </article>`;
+}
+function rowCompact(r, res, D){
+  const D2 = r.D ?? D, p = r.plan, L = legsOf(r, D2);
+  const leave = (r.latest ? `늦어도 <b class="mono">${fmt(r.latest.D)}</b>` : '시간 맞출 수 없음') + (gbkWait(r) >= WAIT_LONG ? ` · <span class="waitflag">대기 ${gbkWait(r)}분</span>` : '');
+  return `<details class="r2"><summary>
+      <span class="r2-name">${r.stop.name}</span>
+      <span class="r2-leave">${leave}</span>
+      <span class="r2-arr mono">${p.ok ? fmt(p.arrive) : '--:--'}</span>
+      ${pill(r, res.deadline)}
+    </summary><div class="r2-body">${p.ok ? bar(L) + `<div class="sls">${summaryLegs(L)}</div>` : ''}<p class="why">${why(r)}</p>${p.ok ? timeline(L) : ''}</div></details>`;
+}
+
+function renderResult(){
+  const {res, D, classT, buffer, rain, tomorrow: tmr} = lastResult;
+  const best = res.routes.find(r => r.onTime);
+  let html = `<div class="cond"><span>${tmr ? '<b class="tmr">내일 기준</b> · ' : `<b class="mono">${fmt(D)}</b> 출발 → `}<b class="mono">${fmt(classT)}</b> 수업${buffer ? ` · ${buffer}분 일찍` : ''}${rain ? (lastResult.rainAuto ? ' · 비 예보' : ' · 비') : ''}</span>`;
+  if (best && res.extra !== null) html += res.extra > 0 ? `<span class="cond-good">평소보다 ${res.extra}분 더 잘 수 있어요</span>` : `<span class="cond-good">지금 가는 길이 가장 좋아요</span>`;
+  html += `</div>`;
+  if (res.routes.some(r => r.stop.kind === 'hub' && r.plan.ok && r.plan.state === 'gap'))
+    html += `<div class="note info">이 시간에는 셔틀이 없어요(10:45~12:35). 걷는 시간이 짧은 경로를 고르세요.</div>`;
+
+  if (best) html += routeCard(best, res, D, rain);
+  else {
+    const L = taxiLegs(D), lateBy = res.taxi.arrive - res.deadline;
+    const tOk = res.taxi.onTime;
+    const tPill = tOk ? `<span class="pill ok">${lateBy === 0 ? '딱 맞게' : -lateBy + '분 여유'}</span>` : `<span class="pill late">${lateBy}분 늦음</span>`;
+    html += `<article class="rc best ${tOk ? '' : 'taxi'}">
+      <div class="rc-head"><span class="rc-tag">${tOk ? '택시 추천' : '가장 빠른 방법'}</span><span class="rc-name">${tOk ? '대중교통·셔틀로는 늦어요. 택시를 타세요' : '택시를 타도 늦어요. 그래도 가장 빨리 가는 방법이에요'}</span></div>
+      <div class="rc-top"><span class="rc-dur">${dur(res.taxi.arrive - D)}</span><span class="rc-arr">${fmt(res.taxi.arrive)} 도착 (예상)</span>${tPill}</div>
+      ${bar(L)}<div class="sls">${summaryLegs(L)}</div>
+      <p class="why">택시 시간은 입력한 예상치라 도로 상황에 따라 달라져요.</p></article>`;
+  }
+  const others = res.routes.filter(r => r !== best);
+  if (others.length) html += `<div class="r2s"><div class="r2-cap"><span>다른 경로</span><span>${rain ? '걷는 시간 짧은 순' : '늦게 나가도 되는 순'}</span></div>${others.map(r => rowCompact(r, res, D)).join('')}</div>`;
+
+  // 셔틀 시간표: 모바일은 관련 시간대만, 넓은 화면은 전체
+  const used = new Map();
+  res.routes.forEach(r => {
+    if (!r.plan.ok) return;
+    if (r.plan.mode === 'shuttle') used.set(r.plan.board, `${r.stop.name}`);
+    if (r.plan.mode === 'gbk') used.set(r.plan.base, `경복궁역 약 ${fmt(r.plan.board)}`);
+  });
+  const h0 = Math.floor(D / 60), h1 = Math.floor(Math.max(classT, ...used.keys()) / 60);
+  const rel = h => h >= h0 && h <= h1;
+  const byHour = list => { const m = {}; list.forEach(t => { (m[Math.floor(t/60)] = m[Math.floor(t/60)] || []).push(t); }); return m; };
+  const rows = list => Object.entries(byHour(list)).map(([h, ts]) =>
+    `<div class="hr ${rel(+h) ? 'rel' : ''}"><span class="h mono">${String(h).padStart(2,'0')}</span><span class="ms">${ts.map(t =>
+      `<span class="mono ${used.has(t) ? 'on' : (t < D ? 'past' : '')}">${String(t % 60).padStart(2,'0')}</span>`).join('')}</span></div>`).join('');
+  const anyRel = list => list.some(t => rel(Math.floor(t / 60)));
+  const gapRel = rel(11) || rel(12) && D < 12*60+35;
+  const usedTxt = [...used.entries()].sort((a,b) => a[0]-b[0]).map(([t, w]) => `<span><b class="mono">${fmt(t)}</b> ${w}</span>`).join('');
+  const aside = `<aside class="ttside" id="ttside" aria-label="셔틀 시간표">
+      <div class="tts-h"><b>셔틀 시간표</b><span class="hint">백양누리 출발 · 평일</span><button type="button" class="tts-all" id="ttAll">전체 보기</button></div>
+      ${usedTxt ? `<div class="usedl">${usedTxt}</div>` : ''}
+      <span class="lab ${anyRel(AM) ? 'rel' : ''}">오전 · 경복궁역 순환</span>${rows(AM)}
+      <div class="hr gap ${gapRel ? 'rel' : ''}"><span class="h mono">11</span><span class="ms">운행 없음 (10:45~12:35)</span></div>
+      <span class="lab ${anyRel(PM) ? 'rel' : ''}">오후 · 무악학사 방면</span>${rows(PM)}
+      <p class="hint full-only">두 노선 모두 청송대 삼거리를 지나요. 경복궁역은 표의 시각보다 약 10분 뒤에 들러요(추정).</p>
+    </aside>`;
+  const basis = `<details class="basis"><summary>계산 기준</summary>
+      <p>보통 걸음과 막히는 날 기준이에요. 뛰어야만 맞출 수 있는 경로는 늦지 않는 경로로 치지 않아요.</p>
+      <p>셔틀: <a href="https://www.yonsei.ac.kr/sc/363/subview.do" target="_blank" rel="noopener">연세대학교 신촌 셔틀버스 안내</a> 2026-2학기(9/1~12/21, 평일). 백양누리 → 위당관 약 7분, 경복궁역 → 위당관 13분으로 계산.</p>
+      <p>도보: 카카오맵 도보 길찾기 추정치(2026-11-03, 시속 4km)이며 실측 후 바꿀 예정이에요.</p>
+      <p>날씨: 기상청 단기예보 조회서비스(공공데이터포털), 연세대 신촌캠퍼스 격자(nx 59, ny 127). 마감 시각 15분 전이 속한 시간과 앞뒤 한 시간의 예보에 비·눈이 있으면 비 오는 날로 봐요.</p>
+    </details>`;
+  $('resultBody').innerHTML = `<div class="res-grid"><div class="res-main">${html}</div>${aside}</div>${basis}`;
+  $('ttAll').addEventListener('click', e => { const s = $('ttside'); s.classList.toggle('all'); e.target.textContent = s.classList.contains('all') ? '접기' : '전체 보기'; });
+}
+
+buildSetup();
+setNow(true);
+show(location.hash.slice(1));
+</script>
+</body>
+</html>
