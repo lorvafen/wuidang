@@ -376,6 +376,10 @@ const fmt = m => { m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m/60
 const AM = ['08:05','08:13','08:21','08:29','08:37','08:45','08:53','09:01','09:09','09:17','09:25','09:35','09:45','09:55','10:05','10:15','10:25','10:35','10:45'].map(toMin);
 const PM = ['12:35','12:45','12:55'].concat([13,14,15,16,17,18].flatMap(h => [5,15,25,35,45,55].map(m => String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')))).map(toMin);
 const SHUTTLE = AM.concat(PM);
+// 신촌역 셔틀: 연세대학교 총학생회 비상대책위원회 운행, 2026-2학기(9/1~12/21, 토·일·공휴일 제외).
+// 신촌역 홍익문고 앞(3번 출구 쪽) 출발 시각. 노선: 신촌역 → 동문 → 총장공관 → 성암관 → 백양로삼거리 → 교통광장
+const SCS = ['07:50','08:25','08:40','09:15','09:35','10:05','10:20','10:55','11:10','11:50','12:35',
+             '14:20','14:45','15:20','15:50','16:20','17:00','17:30','18:10','18:30','19:00'].map(toMin);
 
 const K = {
   hubRide: 7,        // 백양누리 탑승 → 위당관 도착
@@ -385,11 +389,13 @@ const K = {
   gbkBoard: 10,      // 백양누리 출발 후 경복궁역 출발 (추정)
   gbkToRoom: 13,     // 경복궁역 → 위당관 (11~13분 중 최댓값)
   gbkWalk: 3,
-  taxiWalk: 2        // 성암관 → 위당관
+  taxiWalk: 2,       // 성암관 → 위당관
+  scsToStop: 2,      // 신촌역 → 홍익문고 앞 정류장 도보 (추정)
+  scsRide: 20        // 홍익문고 앞 탑승 → 성암관 하차 (시간표에서 거꾸로 셈한 추정, 11/13 결정)
 };
 
 const STOPS = [
-  {id:'sinchon',  name:'신촌역',           sub:'2호선 · 백양누리 경유', kind:'hub', toHub:11},
+  {id:'sinchon',  name:'신촌역',           sub:'2호선 · 백양누리 경유 · 신촌역 셔틀', kind:'hub', toHub:11, scs:true},
   {id:'yonsei',   name:'연세대학교앞',      sub:'정문 앞 버스정류장 · 백양누리 경유', kind:'hub', toHub:4},
   {id:'ewha',     name:'이대후문',          sub:'버스 · 동문 쪽으로 도보', kind:'walk', walk:19},
   {id:'gbk',      name:'경복궁역',          sub:'3호선 · 오전 셔틀', kind:'gbk'},
@@ -414,15 +420,29 @@ function planAt(stop, pre, D, deadline, rain){
     const state = shuttleState(B);
     const base = {ok:true, drop:A, hub:B, state};
     const walk = {...base, mode:'walk', arrive:walkArr, walkMin:stop.toHub + K.hubWalk};
-    if (T === undefined) return walk;
-    const sh = {...base, mode:'shuttle', board:T, wait:T-B, arrive:T+K.hubRide, walkMin:stop.toHub + K.hubShuttleWalk};
-    walk.altBoard = T; walk.altArrive = sh.arrive; walk.wait = T-B;
-    sh.altArrive = walkArr;
-    if (rain){
-      if (sh.arrive <= deadline) return {...sh, byRain: sh.arrive > walkArr};
-      if (walkArr <= deadline) return {...walk, rainFallback:true};
+    // 신촌역 셔틀 (신촌역 하차일 때만)
+    let scs = null;
+    if (stop.scs){
+      const S = A + K.scsToStop, T2 = SCS.find(t => t >= S);
+      if (T2 !== undefined) scs = {...base, mode:'scs', stopAt:S, board:T2, wait:T2-S, arrive:T2+K.scsRide+K.taxiWalk, walkMin:K.scsToStop+K.taxiWalk};
     }
-    return sh.arrive <= walkArr ? sh : walk;
+    let sh = null;
+    if (T !== undefined){
+      sh = {...base, mode:'shuttle', board:T, wait:T-B, arrive:T+K.hubRide, walkMin:stop.toHub + K.hubShuttleWalk};
+      walk.altBoard = T; walk.altArrive = sh.arrive; walk.wait = T-B;
+      sh.altArrive = walkArr;
+    }
+    const opts = [sh, scs, walk].filter(Boolean);
+    const alt = {walkArr, shArr: sh ? sh.arrive : null, scsArr: scs ? scs.arrive : null, scsBoard: scs ? scs.board : null};
+    const fastest = Math.min(...opts.map(o => o.arrive));
+    if (rain){
+      const rides = [sh, scs].filter(o => o && o.arrive <= deadline).sort((a,b) => a.walkMin - b.walkMin || a.arrive - b.arrive);
+      if (rides.length) return {...rides[0], alt, byRain: rides[0].arrive > fastest};
+      if (walkArr <= deadline && (sh || scs)) return {...walk, alt, rainFallback:true};
+    }
+    // 가장 빨리 도착하는 것. 같으면 덜 걷는 것(셔틀)
+    const pick = opts.slice().sort((a,b) => a.arrive - b.arrive || a.walkMin - b.walkMin)[0];
+    return {...pick, alt};
   }
   // 경복궁역 (오전만)
   const T = AM.find(t => A <= t + K.gbkCatch);
@@ -444,6 +464,7 @@ function latestShuttleDeparture(stop, pre, deadline){
     if (stop.kind === 'hub'){
       const B = A + stop.toHub; const T = SHUTTLE.find(t => t >= B);
       if (T !== undefined && T + K.hubRide <= deadline) return D;
+      if (stop.scs){ const T2 = SCS.find(t => t >= A + K.scsToStop); if (T2 !== undefined && T2 + K.scsRide + K.taxiWalk <= deadline) return D; }
     } else {
       const T = AM.find(t => A <= t + K.gbkCatch);
       if (T !== undefined && T + K.gbkBoard + K.gbkToRoom <= deadline) return D;
@@ -739,7 +760,12 @@ function legsOf(r, D){
   if (s.kind === 'walk'){
     L.push({m:'walk', a:p.drop, b:p.arrive, from:s.name, to:'위당관', note:`${s.walk}분 · 카카오맵 추정`});
   } else if (s.kind === 'hub'){
-    if (p.mode === 'walk'){
+    if (p.mode === 'scs'){
+      L.push({m:'walk', a:p.drop, b:p.stopAt, from:s.name, to:'홍익문고 앞', note:`${K.scsToStop}분 · 3번 출구 쪽 (추정)`});
+      if (p.wait > 0) L.push({m:'wait', a:p.stopAt, b:p.board, from:'홍익문고 앞', to:'홍익문고 앞', note:`신촌역 셔틀 ${fmt(p.board)} 출발까지 ${p.wait}분`});
+      L.push({m:'shuttle', a:p.board, b:p.board + K.scsRide, from:'홍익문고 앞', to:'성암관', note:`${fmt(p.board)} 출발 · 약 ${K.scsRide}분(추정). 시간표와 다를 수 있어요`});
+      L.push({m:'walk', a:p.board + K.scsRide, b:p.arrive, from:'성암관', to:'위당관', note:`${K.taxiWalk}분`});
+    } else if (p.mode === 'walk'){
       L.push({m:'walk', a:p.drop, b:p.arrive, from:s.name, to:'위당관', note:`백양누리 경유 · ${s.toHub + K.hubWalk}분`});
     } else {
       L.push({m:'walk', a:p.drop, b:p.hub, from:s.name, to:'백양누리', note:`${s.toHub}분`});
@@ -796,6 +822,19 @@ const gbkWait = r => (r.stop.kind === 'gbk' && r.plan.ok) ? r.plan.board - r.pla
 function why(r){
   const p = r.plan, s = r.stop;
   if (!p.ok) return p.reason;
+  if (s.kind === 'hub' && s.scs){
+    const a = p.alt || {}, parts = [];
+    if (p.mode !== 'scs' && a.scsArr !== null) parts.push(`신촌역 셔틀 ${fmt(a.scsBoard)} 출발 → ${fmt(a.scsArr)}`);
+    if (p.mode !== 'shuttle' && a.shArr !== null) parts.push(`백양누리 셔틀 ${fmt(a.shArr)}`);
+    if (p.mode !== 'walk') parts.push(`걸으면 ${fmt(a.walkArr)}`);
+    const others = parts.length ? ` (다른 방법: ${parts.join(', ')} 도착)` : '';
+    const scsNote = ' 신촌역 셔틀은 시간표와 다를 수 있어요.';
+    if (p.mode === 'scs') return `${p.byRain ? '비 오는 날이라 덜 걷는 신촌역 셔틀로 안내해요.' : '신촌역 셔틀이 가장 빨라요.'}${others}${scsNote}`;
+    if (p.mode === 'shuttle') return `${p.byRain ? '비 오는 날이라 셔틀로 안내해요. ' : ''}백양누리에서 ${p.wait}분 기다렸다 셔틀을 타면 ${fmt(p.arrive)} 도착이에요.${others}${a.scsArr !== null ? scsNote : ''}`;
+    if (p.rainFallback) return `셔틀로는 늦어요. 걸어가세요.${others}`;
+    if (p.state === 'gap' && a.scsArr === null) return '이 시간에는 백양누리 셔틀이 없어요(10:45~12:35). 걸어 올라가야 해요.';
+    return `바로 걷는 게 가장 빨라요.${others}`;
+  }
   if (s.kind === 'hub'){
     if (p.state === 'gap') return '이 시간에는 백양누리 셔틀이 없어요(10:45~12:35). 걸어 올라가야 해요.';
     if (p.state === 'end') return '오늘 셔틀 운행이 끝났어요. 걸어 올라가야 해요.';
@@ -848,8 +887,8 @@ function renderResult(){
   let html = `<div class="cond"><span>${tmr ? '<b class="tmr">내일 기준</b> · ' : `<b class="mono">${fmt(D)}</b> 출발 → `}<b class="mono">${fmt(classT)}</b> 수업${buffer ? ` · ${buffer}분 일찍` : ''}${rain ? (lastResult.rainAuto ? ' · 비 예보' : ' · 비') : ''}</span>`;
   if (best && res.extra !== null) html += res.extra > 0 ? `<span class="cond-good">평소보다 ${res.extra}분 더 잘 수 있어요</span>` : `<span class="cond-good">지금 가는 길이 가장 좋아요</span>`;
   html += `</div>`;
-  if (res.routes.some(r => r.stop.kind === 'hub' && r.plan.ok && r.plan.state === 'gap'))
-    html += `<div class="note info">이 시간에는 셔틀이 없어요(10:45~12:35). 걷는 시간이 짧은 경로를 고르세요.</div>`;
+  if (res.routes.some(r => r.stop.kind === 'hub' && r.plan.ok && r.plan.state === 'gap' && r.plan.mode === 'walk'))
+    html += `<div class="note info">이 시간에는 백양누리 셔틀이 없어요(10:45~12:35). 걷는 시간이 짧은 경로를 고르세요.</div>`;
 
   if (best) html += routeCard(best, res, D, rain);
   else {
@@ -866,32 +905,41 @@ function renderResult(){
   if (others.length) html += `<div class="r2s"><div class="r2-cap"><span>다른 경로</span><span>${rain ? '걷는 시간 짧은 순' : '늦게 나가도 되는 순'}</span></div>${others.map(r => rowCompact(r, res, D)).join('')}</div>`;
 
   // 셔틀 시간표: 모바일은 관련 시간대만, 넓은 화면은 전체
-  const used = new Map();
+  const used = new Map(), usedS = new Map();
   res.routes.forEach(r => {
     if (!r.plan.ok) return;
     if (r.plan.mode === 'shuttle') used.set(r.plan.board, `${r.stop.name}`);
     if (r.plan.mode === 'gbk') used.set(r.plan.base, `경복궁역 약 ${fmt(r.plan.board)}`);
+    if (r.plan.mode === 'scs') usedS.set(r.plan.board, '신촌역 셔틀');
   });
-  const h0 = Math.floor(D / 60), h1 = Math.floor(Math.max(classT, ...used.keys()) / 60);
+  const h0 = Math.floor(D / 60), h1 = Math.floor(Math.max(classT, ...used.keys(), ...usedS.keys()) / 60);
   const rel = h => h >= h0 && h <= h1;
   const byHour = list => { const m = {}; list.forEach(t => { (m[Math.floor(t/60)] = m[Math.floor(t/60)] || []).push(t); }); return m; };
-  const rows = list => Object.entries(byHour(list)).map(([h, ts]) =>
-    `<div class="hr ${rel(+h) ? 'rel' : ''}"><span class="h mono">${String(h).padStart(2,'0')}</span><span class="ms">${ts.map(t =>
-      `<span class="mono ${used.has(t) ? 'on' : (t < D ? 'past' : '')}">${String(t % 60).padStart(2,'0')}</span>`).join('')}</span></div>`).join('');
+  const rows = (list, u = used, isRel = rel) => Object.entries(byHour(list)).map(([h, ts]) =>
+    `<div class="hr ${isRel(+h) ? 'rel' : ''}"><span class="h mono">${String(h).padStart(2,'0')}</span><span class="ms">${ts.map(t =>
+      `<span class="mono ${u.has(t) ? 'on' : (t < D ? 'past' : '')}">${String(t % 60).padStart(2,'0')}</span>`).join('')}</span></div>`).join('');
   const anyRel = list => list.some(t => rel(Math.floor(t / 60)));
   const gapRel = rel(11) || rel(12) && D < 12*60+35;
-  const usedTxt = [...used.entries()].sort((a,b) => a[0]-b[0]).map(([t, w]) => `<span><b class="mono">${fmt(t)}</b> ${w}</span>`).join('');
+  const usedTxt = [...used.entries(), ...usedS.entries()].sort((a,b) => a[0]-b[0]).map(([t, w]) => `<span><b class="mono">${fmt(t)}</b> ${w}</span>`).join('');
+  const scsOn = res.routes.some(r => r.stop.scs);
+  // 휴대폰에서는 신촌역 셔틀 표를 접어 둔다(탈 시각은 위 요약 줄에 나옴, 한 화면 유지). 전체 보기에서 펼쳐짐
+  const scsRel = () => false;
+  const scsBlock = scsOn ? `<span class="lab">신촌역 셔틀 · 홍익문고 앞 출발 → 성암관</span>${rows(SCS.filter(t => t < 14*60), usedS, scsRel)}
+      <div class="hr gap"><span class="h mono">13</span><span class="ms">운행 없음 (12:35~14:20)</span></div>${rows(SCS.filter(t => t >= 14*60), usedS, scsRel)}
+      <p class="hint full-only">신촌역 셔틀은 총학생회 비상대책위원회가 운행해요. 시간표와 다를 수 있어요.</p>` : '';
   const aside = `<aside class="ttside" id="ttside" aria-label="셔틀 시간표">
-      <div class="tts-h"><b>셔틀 시간표</b><span class="hint">백양누리 출발 · 평일</span><button type="button" class="tts-all" id="ttAll">전체 보기</button></div>
+      <div class="tts-h"><b>셔틀 시간표</b><span class="hint">출발 시각 · 평일</span><button type="button" class="tts-all" id="ttAll">전체 보기</button></div>
       ${usedTxt ? `<div class="usedl">${usedTxt}</div>` : ''}
       <span class="lab ${anyRel(AM) ? 'rel' : ''}">오전 · 경복궁역 순환</span>${rows(AM)}
       <div class="hr gap ${gapRel ? 'rel' : ''}"><span class="h mono">11</span><span class="ms">운행 없음 (10:45~12:35)</span></div>
       <span class="lab ${anyRel(PM) ? 'rel' : ''}">오후 · 무악학사 방면</span>${rows(PM)}
       <p class="hint full-only">두 노선 모두 청송대 삼거리를 지나요. 경복궁역은 표의 시각보다 약 10분 뒤에 들러요(추정).</p>
+      ${scsBlock}
     </aside>`;
   const basis = `<details class="basis"><summary>계산 기준</summary>
       <p>보통 걸음과 막히는 날 기준이에요. 뛰어야만 맞출 수 있는 경로는 늦지 않는 경로로 치지 않아요.</p>
       <p>셔틀: <a href="https://www.yonsei.ac.kr/sc/363/subview.do" target="_blank" rel="noopener">연세대학교 신촌 셔틀버스 안내</a> 2026-2학기(9/1~12/21, 평일). 백양누리 → 위당관 약 7분, 경복궁역 → 위당관 13분으로 계산.</p>
+      <p>신촌역 셔틀: 연세대학교 총학생회 비상대책위원회 운행 안내(인스타그램) 2026-2학기(9/1~12/21, 평일). 신촌역 홍익문고 앞(3번 출구 쪽)에서 타고 성암관에서 내려요. 탑승 → 성암관 약 ${K.scsRide}분은 시간표에서 거꾸로 셈한 추정이고, 실제 운행이 시간표와 다를 수 있어요.</p>
       <p>도보: 카카오맵 도보 길찾기 추정치(2026-11-03, 시속 4km)이며 실측 후 바꿀 예정이에요.</p>
       <p>날씨: 기상청 단기예보 조회서비스(공공데이터포털), 연세대 신촌캠퍼스 격자(nx 59, ny 127). 연세대 신촌캠퍼스가 속한 5km 격자의 예보예요. 등교 시간대(마감 시각 30분 전부터 마감 시각까지)와 겹치는 시간의 예보에 비·눈이 있으면 비 오는 날로 봐요.</p>
     </details>`;
