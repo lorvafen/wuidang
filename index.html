@@ -951,5 +951,10 @@ buildSetup();
 setNow(true);
 show(location.hash.slice(1));
 </script>
+<!-- 방문 통계: Vercel Web Analytics (쿠키 없음, 페이지 방문 수만 집계). 배포 주소에서만 작동하고, 내 컴퓨터에서 열면 조용히 실패해도 화면에는 영향 없음 -->
+<script>
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+</script>
+<script defer src="/_vercel/insights/script.js"></script>
 </body>
 </html>
