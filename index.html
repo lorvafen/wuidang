@@ -420,6 +420,12 @@ input:focus,select:focus{background:var(--card);border-color:var(--blue);box-sha
 .intro-sym{width:56px;height:56px;margin:4px 0 8px -4px}
 @media (max-height:700px){.intro-sym{display:none}}
 @media (min-width:800px){body[data-view="intro"] .wrap{max-width:560px}.intro .actions .primary{flex:1;width:100%}}
+
+/* 홈 화면 앱(웹 앱)으로 열었을 때: iOS 26은 화면 맨 위 약 50pt를 흐리게(scroll edge effect) 처리해서,
+   로고·단계 탭이 그 띠에 걸리지 않도록 위 여백을 늘린다. (11/17) */
+@media (display-mode: standalone){
+  .wrap{padding-top:calc(env(safe-area-inset-top, 0px) + 60px)}
+}
 </style>
 </head>
 <body>
