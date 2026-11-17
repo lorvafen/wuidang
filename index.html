@@ -423,6 +423,10 @@ input:focus,select:focus{background:var(--card);border-color:var(--blue);box-sha
 
 /* 홈 화면 앱(웹 앱)으로 열었을 때: iOS 26은 화면 맨 위 약 50pt를 흐리게(scroll edge effect) 처리해서,
    로고·단계 탭이 그 띠에 걸리지 않도록 위 여백을 늘린다. (11/17) */
+/* 홈 화면 앱 안내: 휴대폰 브라우저에서만, 이미 앱으로 열었으면 숨김 */
+.install{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--grey50,#F9FAFB);font-size:12px;line-height:1.5;color:var(--grey700,#4E5968);word-break:keep-all}
+.install b{color:#3182F6;font-weight:700;margin-right:2px}
+@media (max-height:660px){.install{margin-top:6px;padding:8px 12px}}
 @media (display-mode: standalone){
   .wrap{padding-top:calc(env(safe-area-inset-top, 0px) + 60px)}
 }
@@ -473,6 +477,7 @@ input:focus,select:focus{background:var(--card);border-color:var(--blue);box-sha
       <li><b>3</b><div><strong>결과</strong><span>지하철·버스·셔틀·도보를 비교해 늦지 않으려면 늦어도 몇 시에 나가야 하는지, 어느 길이 좋은지 알려 줘요.</span></div></li>
     </ol>
     <p class="hint">셔틀 시간표는 2026-2학기 평일 기준이고, 도보 시간은 추정치예요. 주소는 묻지 않고, 설정은 이 브라우저에만 저장해요.</p>
+    <p class="install" id="installHint" hidden><b>앱처럼 쓰기</b> <span id="installTxt"></span></p>
     <div class="actions"><button type="button" class="primary" id="startBtn">시작하기</button></div>
   </section>
 
@@ -805,6 +810,23 @@ function show(v){
   if (v === 'today') loadWeather();
 }
 window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+/* 홈 화면 앱 안내 — 아이폰은 '설치' 창을 띄울 수 없어 방법만 한 줄로 알려 준다.
+   카카오톡·인스타그램 등 앱 안 브라우저에서는 홈 화면에 추가할 수 없으므로 Safari·Chrome으로 열라고 안내한다. */
+(function(){
+  const ua = navigator.userAgent;
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(ua);
+  const inApp = /KAKAOTALK|Instagram|FBAN|FBAV|NAVER|Line\//i.test(ua);
+  if (standalone || !(ios || android)) return;
+  let txt;
+  if (ios) txt = inApp ? 'Safari로 열어 공유 → ‘홈 화면에 추가’하면 앱처럼 열려요.'
+                       : '공유 → ‘홈 화면에 추가’하면 앱처럼 열려요.';
+  else txt = inApp ? 'Chrome으로 열어 메뉴(⋮) → ‘홈 화면에 추가’하면 앱처럼 열려요.'
+                   : '메뉴(⋮) → ‘홈 화면에 추가’하면 앱처럼 열려요.';
+  $('installTxt').textContent = txt;
+  $('installHint').hidden = false;
+})();
 $('startBtn').addEventListener('click', () => go(saved ? 'today' : 'setup'));
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b && !b.disabled) go(b.dataset.go); });
 
