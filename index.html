@@ -285,19 +285,47 @@ input[type=time]::-webkit-datetime-edit{padding:0}
 .wx .src{margin-left:auto;font-size:11px;color:var(--muted);letter-spacing:.3px}
 .switch small .auto{color:var(--warn);font-weight:500}
 .tmr{color:var(--blue);font-weight:500}
+/* 소개 화면 */
+button.brand{border:none;background:none;padding:0;cursor:pointer}
+body[data-view="intro"] .steps-nav{display:none}
+.intro{word-break:keep-all}
+.intro .lede{margin:6px 0 0;font-size:15px;color:var(--ink2)}
+.intro .lede b{font-weight:500;color:var(--ink)}
+.how{list-style:none;margin:0;gap:14px}
+.how li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;align-items:start}
+.how li > b{width:28px;height:28px;border-radius:50%;background:var(--tint);color:var(--blue-deep);display:flex;align-items:center;justify-content:center;font-weight:500;font-size:14px}
+.how strong{display:block;font-weight:500;color:var(--ink)}
+.how span{display:block;color:var(--muted);font-size:13px;line-height:1.5}
+.intro .primary{width:100%;height:48px;font-size:16px}
+@media (min-width:700px){.intro .actions{justify-content:flex-start}.intro .primary{width:auto;min-width:240px}}
 </style>
 </head>
 <body>
 
 <div class="wrap">
   <div class="top">
-    <span class="brand">가자! 위당관으로!<small>시안 v2</small></span>
+    <button type="button" class="brand" data-go="intro" aria-label="가자! 위당관으로! 소개 보기">가자! 위당관으로!<small>시안 v2</small></button>
     <ol class="steps-nav" aria-label="단계">
       <li><button type="button" data-go="setup"><b>1</b>내 경로</button></li>
       <li><button type="button" data-go="today"><b>2</b>오늘</button></li>
       <li><button type="button" data-go="result"><b>3</b>결과</button></li>
     </ol>
   </div>
+
+  <!-- 소개 -->
+  <section class="step intro" id="v-intro" hidden>
+    <div class="head">
+      <h1>위당관 수업, 집에서 몇 시에 나가야 할까요?</h1>
+      <p class="lede"><b>가자! 위당관으로!</b>는 위당관 수업에 늦지 않으려면 집에서 몇 시에, 어느 길로 나가야 하는지 계산해 주는 신촌캠퍼스 학생용 계산기예요.</p>
+    </div>
+    <ol class="panel how">
+      <li><b>1</b><div><strong>내 경로</strong><span>내릴 수 있는 역·정류장과 집에서 그곳까지 걸리는 시간을 처음 한 번만 넣어요.</span></div></li>
+      <li><b>2</b><div><strong>오늘</strong><span>수업 시각만 넣으면 돼요. 등교 시간대 연세대 날씨를 보고, 비가 오면 덜 걷는 셔틀부터 안내해요.</span></div></li>
+      <li><b>3</b><div><strong>결과</strong><span>지하철·버스·셔틀·도보를 비교해 늦지 않으려면 늦어도 몇 시에 나가야 하는지, 어느 길이 좋은지 알려 줘요.</span></div></li>
+    </ol>
+    <p class="hint">셔틀 시간표는 2026-2학기 평일 기준이고, 도보 시간은 추정치예요. 주소는 묻지 않고, 설정은 이 브라우저에만 저장해요.</p>
+    <div class="actions"><button type="button" class="primary" id="startBtn">시작하기</button></div>
+  </section>
 
   <!-- 1단계 -->
   <section class="step" id="v-setup" hidden>
@@ -610,14 +638,14 @@ function showErr(id, errs){
 }
 
 /* 화면 전환 (주소창 #setup / #today / #result) */
-const VIEWS = ['setup','today','result'];
+const VIEWS = ['intro','setup','today','result'], NAV = ['setup','today','result'];
 let reached = saved ? 2 : 1;
 function go(v){ if (location.hash !== '#' + v) location.hash = v; else show(v); }
 function show(v){
-  if (!VIEWS.includes(v)) v = saved ? 'today' : 'setup';
+  if (!VIEWS.includes(v)) v = saved ? 'today' : 'intro';   // 처음 온 사람은 소개부터, 설정을 저장한 사람은 바로 오늘
   if (v === 'result' && !lastResult) v = 'today';
-  const idx = VIEWS.indexOf(v);
-  reached = Math.max(reached, idx + 1);
+  const idx = NAV.indexOf(v);   // 소개 화면은 -1 (단계 탭 숨김)
+  if (idx >= 0) reached = Math.max(reached, idx + 1);
   VIEWS.forEach((name, i) => { $('v-' + name).hidden = name !== v; }); document.body.dataset.view = v;
   document.querySelectorAll('.steps-nav button').forEach((b, i) => {
     b.toggleAttribute('aria-current', i === idx); if (i === idx) b.setAttribute('aria-current','step');
@@ -628,6 +656,7 @@ function show(v){
   if (v === 'today') loadWeather();
 }
 window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+$('startBtn').addEventListener('click', () => go(saved ? 'today' : 'setup'));
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b && !b.disabled) go(b.dataset.go); });
 
 $('toToday').addEventListener('click', () => {
