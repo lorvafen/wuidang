@@ -642,7 +642,7 @@ const VIEWS = ['intro','setup','today','result'], NAV = ['setup','today','result
 let reached = saved ? 2 : 1;
 function go(v){ if (location.hash !== '#' + v) location.hash = v; else show(v); }
 function show(v){
-  if (!VIEWS.includes(v)) v = saved ? 'today' : 'intro';   // 처음 온 사람은 소개부터, 설정을 저장한 사람은 바로 오늘
+  if (!VIEWS.includes(v)) v = 'intro';   // 주소로 들어오면 항상 소개부터. [시작하기]는 저장한 설정이 있으면 오늘, 없으면 내 경로
   if (v === 'result' && !lastResult) v = 'today';
   const idx = NAV.indexOf(v);   // 소개 화면은 -1 (단계 탭 숨김)
   if (idx >= 0) reached = Math.max(reached, idx + 1);
