@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>가자! 위당관으로!</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'> <defs> <linearGradient id='gp' x1='0.2' y1='0' x2='0.8' y2='1'> <stop offset='0' stop-color='%233D8BFF'/><stop offset='0.55' stop-color='%231F5FE0'/><stop offset='1' stop-color='%230B3A9E'/> </linearGradient> <linearGradient id='gr' x1='0' y1='0.6' x2='1' y2='0.3'> <stop offset='0' stop-color='%23BFDCFF'/><stop offset='0.5' stop-color='%2378B2FF'/><stop offset='1' stop-color='%233B82F6'/> </linearGradient> </defs> <path d='M50 95C41 82 18 64 18 41a32 32 0 1 1 64 0c0 23-23 41-32 54z' fill='url%28%23gp%29'/> <circle cx='50' cy='39' r='17.5' fill='%23fff'/> <path d='M50 29.5V40.5H58.5' fill='none' stroke='%231F5FE0' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/> <path d='M12 66C32 55 62 60 89 44C85 56 70 66 59 77C49 70 31 64 12 66z' fill='url%28%23gr%29'/> </svg>">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'> <defs> <linearGradient id='gp' x1='0.2' y1='0' x2='0.8' y2='1'> <stop offset='0' stop-color='%233474D6'/><stop offset='0.55' stop-color='%2314489C'/><stop offset='1' stop-color='%23003377'/> </linearGradient> <linearGradient id='gr' x1='0' y1='0.6' x2='1' y2='0.3'> <stop offset='0' stop-color='%23BFDCFF'/><stop offset='0.5' stop-color='%2378B2FF'/><stop offset='1' stop-color='%233B82F6'/> </linearGradient> </defs> <path d='M50 95C41 82 18 64 18 41a32 32 0 1 1 64 0c0 23-23 41-32 54z' fill='url%28%23gp%29'/> <circle cx='50' cy='39' r='17.5' fill='%23fff'/> <path d='M50 29.5V40.5H58.5' fill='none' stroke='%23003377' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/> <path d='M12 66C32 55 62 60 89 44C85 56 70 66 59 77C49 70 31 64 12 66z' fill='url%28%23gr%29'/> </svg>">
 <meta name="theme-color" content="#F2F4F6">
 <!-- 홈 화면에 추가했을 때 앱처럼 열기 (11/17) -->
 <link rel="manifest" href="/manifest.webmanifest">
@@ -414,8 +414,8 @@ input:focus,select:focus{background:var(--card);border-color:var(--blue);box-sha
 .brand::before{content:none;display:none}
 .brand{gap:6px;align-items:center}
 .brand .sym{width:26px;height:26px;flex:0 0 26px}
-.brand .wm{font-weight:700;letter-spacing:-.015em;color:#0B2A6B;white-space:nowrap}
-.brand .wm b{font-weight:700;color:#1F5FE0}
+.brand .wm{font-weight:700;letter-spacing:-.015em;color:#003377;white-space:nowrap}
+.brand .wm b{font-weight:700;color:#3182F6}
 .brand .bang{width:.46em;height:1em;margin-left:1px;vertical-align:-.12em}
 .intro-sym{width:56px;height:56px;margin:4px 0 8px -4px}
 @media (max-height:700px){.intro-sym{display:none}}
@@ -426,21 +426,21 @@ input:focus,select:focus{background:var(--card);border-color:var(--blue);box-sha
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <defs>
-    <linearGradient id="wd-gp" x1="0.2" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#3D8BFF"/><stop offset="0.55" stop-color="#1F5FE0"/><stop offset="1" stop-color="#0B3A9E"/></linearGradient>
+    <linearGradient id="wd-gp" x1="0.2" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#3474D6"/><stop offset="0.55" stop-color="#14489C"/><stop offset="1" stop-color="#003377"/></linearGradient>
     <linearGradient id="wd-gr" x1="0" y1="0.6" x2="1" y2="0.3"><stop offset="0" stop-color="#BFDCFF"/><stop offset="0.5" stop-color="#78B2FF"/><stop offset="1" stop-color="#3B82F6"/></linearGradient>
-    <linearGradient id="wd-ga" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1F5FE0"/><stop offset="1" stop-color="#3D8BFF"/></linearGradient>
-    <!-- 로고 심볼: 위치 핀 + 시계 + 길 (11/17, ChatGPT 시안을 바탕으로 다시 그림) -->
+    <linearGradient id="wd-ga" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#003377"/><stop offset="1" stop-color="#3474D6"/></linearGradient>
+    <!-- 로고 심볼: 위치 핀 + 시계 + 길 (11/17, ChatGPT 시안을 바탕으로 다시 그림). 짙은 색 #003377 = 연세블루(연세대 신촌 UI 페이지 BLUE 견본에서 추출) -->
     <symbol id="wd-sym" viewBox="0 0 100 100">
       <path d="M50 95C41 82 18 64 18 41a32 32 0 1 1 64 0c0 23-23 41-32 54z" fill="url(#wd-gp)"/>
       <circle cx="50" cy="39" r="17.5" fill="#fff"/>
-      <path d="M50 29.5V40.5H58.5" fill="none" stroke="#1F5FE0" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M50 29.5V40.5H58.5" fill="none" stroke="#003377" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="M12 66C32 55 62 60 89 44C85 56 70 66 59 77C49 70 31 64 12 66z" fill="url(#wd-gr)"/>
     </symbol>
     <!-- 워드마크 마지막 느낌표: 세로 획을 오른쪽 위 화살표로 -->
     <symbol id="wd-bang" viewBox="0 0 46 100">
       <path d="M9 70L36 14" stroke="url(#wd-ga)" stroke-width="13" stroke-linecap="round"/>
       <path d="M16 12H38V34" fill="none" stroke="url(#wd-ga)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="9" cy="90" r="7.5" fill="#1F5FE0"/>
+      <circle cx="9" cy="90" r="7.5" fill="#003377"/>
     </symbol>
   </defs>
 </svg>
