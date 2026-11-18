@@ -426,6 +426,7 @@ input:focus,select:focus{background:var(--card);border-color:var(--blue);box-sha
 /* 홈 화면 앱 안내: 휴대폰 브라우저에서만, 이미 앱으로 열었으면 숨김 */
 .install{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--grey50,#F9FAFB);font-size:12px;line-height:1.5;color:var(--grey700,#4E5968);word-break:keep-all}
 .install b{color:#3182F6;font-weight:700;margin-right:2px}
+#classHint{color:#F04452;margin-top:4px;word-break:keep-all}
 @media (max-height:660px){.install{margin-top:6px;padding:8px 12px}}
 @media (display-mode: standalone){
   .wrap{padding-top:calc(env(safe-area-inset-top, 0px) + 60px)}
@@ -519,6 +520,7 @@ input:focus,select:focus{background:var(--card);border-color:var(--blue);box-sha
         </div>
       </div>
       <p class="hint" id="depHint"></p>
+      <p class="hint warn" id="classHint" hidden></p>
       <div class="q">
         <span class="lab" id="bufLab">몇 분 일찍 도착할까요?</span>
         <div class="chips" role="radiogroup" aria-labelledby="bufLab">
@@ -838,6 +840,21 @@ $('toToday').addEventListener('click', () => {
 });
 $('resetBtn').addEventListener('click', () => { cfg = JSON.parse(JSON.stringify(EXAMPLE)); buildSetup(); showErr('err-setup', []); });
 
+/* 수업 시각 확인: 아이폰 시간 선택기의 '오전 12:00'은 밤 12시(자정)라서 낮 12시로 착각하기 쉽다.
+   새벽 0시~6시 전 수업은 없다고 보고, 이 시각이면 안내하고 계산하지 않는다. */
+const CLASS_MIN = 6 * 60;
+function classProblem(){
+  const v = $('classT').value; if (!v) return '';
+  const m = toMin(v); if (m >= CLASS_MIN) return '';
+  const h = Math.floor(m / 60), mm = m % 60;
+  const when = (h === 0 ? (mm ? '밤 12시' : '밤 12시(자정)') : `새벽 ${h}시`) + (mm ? ` ${mm}분` : '');
+  return `수업 시각이 ${when}${when.endsWith('시') ? '로' : '으로'} 되어 있어요. 낮 수업이면 ‘오전’을 ‘오후’로 바꿔 주세요.`;
+}
+function checkClass(){
+  const msg = classProblem();
+  $('classHint').textContent = msg; $('classHint').hidden = !msg;
+  return !msg;
+}
 /* 나갈 시각: 기본값은 현재 시각. 수업 시각이 이미 지났으면 '내일 기준'(경로마다 늦어도 나갈 시각)으로 계산.
    이용자가 나갈 시각을 직접 넣으면 그 시각 그대로 계산한다. */
 let depAuto = true, tomorrow = false;
@@ -845,7 +862,7 @@ function setNow(){
   depAuto = true;
   const n = new Date(); const nowM = n.getHours() * 60 + n.getMinutes();
   const classT = $('classT').value ? toMin($('classT').value) : 540;
-  tomorrow = nowM >= classT;
+  tomorrow = classT >= CLASS_MIN && nowM >= classT;
   if (tomorrow){
     $('depT').value = '';
     $('depHint').textContent = '수업 시각이 지나서 내일 기준으로 계산해요. 경로마다 늦어도 나갈 시각을 보여드려요. 나갈 시각을 직접 넣으면 그 시각으로 계산해요.';
@@ -855,7 +872,7 @@ function setNow(){
 }
 $('nowBtn').addEventListener('click', () => setNow());
 $('depT').addEventListener('input', () => { depAuto = false; tomorrow = false; $('depHint').textContent = $('depT').value ? '직접 넣은 시각으로 계산해요.' : ''; });
-$('classT').addEventListener('input', () => { if (depAuto) setNow(); });
+$('classT').addEventListener('input', () => { checkClass(); if (depAuto) setNow(); });
 
 /* ===== 날씨 불러오기 (확장 E1·E3) =====
    브라우저는 우리 서버 함수 /api/weather 만 부른다. 기상청 인증키는 서버 환경변수(KMA_KEY)에만 있다. */
@@ -894,6 +911,7 @@ function applyWx(){
     autoRain(false); rainNote(sub, null);
     return;
   }
+  if (classProblem()){ el.innerHTML = '수업 시각을 확인하면 그 시간대 날씨를 보여 드려요.'; return; }
   const classT = $('classT').value ? toMin($('classT').value) : 540;
   const buffer = +document.querySelector('input[name=buf]:checked').value;
   const n = new Date(), nowInfo = {date: ymdOf(n), min: n.getHours() * 60 + n.getMinutes()};
@@ -906,6 +924,7 @@ function applyWx(){
   if (t === null && date === nowInfo.date && h === Math.floor(nowInfo.min / 60)){ const v = ncstValue(wx.ncst, 'T1H'); t = v === null ? null : String(Math.round(+v)); }
   const sky = fcstValue(wx.fcst, date, h, 'SKY') ?? fcstValue(wx.fcst, date, h + 1, 'SKY');
   const wet = j.checked.find(c => c.pty !== '0');
+  if (!j.hours.length){ el.innerHTML = '수업 시각을 확인하면 그 시간대 날씨를 보여 드려요.'; return; }
   const span = j.hours.length > 1 ? `${hh(j.hours[0])}~${hh(j.hours[j.hours.length - 1])}` : `${hh(j.hours[0])} 무렵`;
   const verdict = j.rain === null ? '예보가 아직 없어요' : j.rain ? `<b>${PTY_NAME[wet.pty] || '비'} 예보 있음</b>` : '비 예보 없음';
   const head = `${tomorrow ? '내일 ' : ''}등교 시간(${span}) 연세대 <b>${t !== null ? t + '°C' : '–'}</b> · ${SKY_NAME[sky] || '–'}`;
@@ -923,6 +942,7 @@ let lastResult = null;
 $('toResult').addEventListener('click', () => {
   const errs = [];
   if (!$('classT').value) errs.push('수업 시작 시각을 넣어 주세요.');
+  else if (!checkClass()) errs.push('수업 시작 시각을 확인해 주세요.');
   if (!$('depT').value && !tomorrow) errs.push('집에서 나갈 시각을 넣어 주세요.');
   showErr('err-today', errs);
   if (errs.length) return;
