@@ -927,6 +927,12 @@ function applyWx(){
   const wet = j.checked.find(c => c.pty !== '0');
   if (!j.hours.length){ el.innerHTML = '수업 시각을 확인하면 그 시간대 날씨를 보여 드려요.'; return; }
   const span = j.hours.length > 1 ? `${hh(j.hours[0])}~${hh(j.hours[j.hours.length - 1])}` : `${hh(j.hours[0])} 무렵`;
+  // 나갈 시각을 직접 넣어 오늘 등교 시간대가 이미 지난 경우: 지난 시간의 예보는 없으므로 '아직 없어요'가 아니라 지났다고 알린다
+  if (date === nowInfo.date && endMin < nowInfo.min){
+    el.innerHTML = `<span>등교 시간(${span})이 이미 지나서 날씨를 보여 드릴 수 없어요.</span><span class="src">자료: 기상청</span>`;
+    autoRain(false); rainNote(sub, null);
+    return;
+  }
   const verdict = j.rain === null ? '예보가 아직 없어요' : j.rain ? `<b>${PTY_NAME[wet.pty] || '비'} 예보 있음</b>` : '비 예보 없음';
   const head = `${tomorrow ? '내일 ' : ''}등교 시간(${span}) 연세대 <b>${t !== null ? t + '°C' : '–'}</b> · ${SKY_NAME[sky] || '–'}`;
   el.innerHTML = `<span>${head} · ${verdict}</span><span class="src">자료: 기상청</span>`;
