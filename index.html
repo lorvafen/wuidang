@@ -427,6 +427,7 @@ input:focus,select:focus{background:var(--card);border-color:var(--blue);box-sha
 .install{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--grey50,#F9FAFB);font-size:12px;line-height:1.5;color:var(--grey700,#4E5968);word-break:keep-all}
 .install b{color:#3182F6;font-weight:700;margin-right:2px}
 #classHint{color:#F04452;margin-top:4px;word-break:keep-all}
+#classHint .nw{white-space:nowrap}
 @media (max-height:660px){.install{margin-top:6px;padding:8px 12px}}
 @media (display-mode: standalone){
   .wrap{padding-top:calc(env(safe-area-inset-top, 0px) + 60px)}
@@ -848,11 +849,11 @@ function classProblem(){
   const m = toMin(v); if (m >= CLASS_MIN) return '';
   const h = Math.floor(m / 60), mm = m % 60;
   const when = (h === 0 ? (mm ? '밤 12시' : '밤 12시(자정)') : `새벽 ${h}시`) + (mm ? ` ${mm}분` : '');
-  return `수업 시각이 ${when}${when.endsWith('시') ? '로' : '으로'} 되어 있어요. 낮 수업이면 ‘오전’을 ‘오후’로 바꿔 주세요.`;
+  return `수업 시각이 ${when}${when.endsWith('시') ? '로' : '으로'} 되어 있어요. 낮 수업이면 <span class="nw">‘오전’을 ‘오후’로</span> 바꿔 주세요.`;
 }
 function checkClass(){
   const msg = classProblem();
-  $('classHint').textContent = msg; $('classHint').hidden = !msg;
+  $('classHint').innerHTML = msg; $('classHint').hidden = !msg;
   return !msg;
 }
 /* 나갈 시각: 기본값은 현재 시각. 수업 시각이 이미 지났으면 '내일 기준'(경로마다 늦어도 나갈 시각)으로 계산.
