@@ -433,6 +433,8 @@ input:focus,select:focus{background:var(--card);border-color:var(--blue);box-sha
 @media (display-mode: standalone){
   .wrap{padding-top:calc(env(safe-area-inset-top, 0px) + 60px)}
 }
+/* 아주 좁은 화면(320px): 단계 표시를 로고 아래 줄로 */
+@media (max-width:340px){.top{flex-wrap:wrap}.top .steps-nav{margin-left:auto}#nowBtn{white-space:nowrap}.lab-row .lab{font-size:13px}}
 </style>
 </head>
 <body>
@@ -637,7 +639,7 @@ function planAt(stop, pre, D, deadline, rain){
 }
 
 function latestDeparture(stop, pre, deadline, rain){
-  for (let D = deadline; D >= deadline - 360; D--){
+  for (let D = deadline; D >= deadline - 1440; D--){
     const p = planAt(stop, pre, D, deadline, rain);
     if (p.ok && p.arrive <= deadline) return {D, plan:p};
   }
@@ -645,7 +647,7 @@ function latestDeparture(stop, pre, deadline, rain){
 }
 function latestShuttleDeparture(stop, pre, deadline){
   if (stop.kind === 'walk') return null;
-  for (let D = deadline; D >= deadline - 360; D--){
+  for (let D = deadline; D >= deadline - 1440; D--){
     const A = D + pre;
     if (stop.kind === 'hub'){
       const B = A + stop.toHub; const T = SHUTTLE.find(t => t >= B);
@@ -671,8 +673,9 @@ function evaluate(cfg, classT, D, buffer, rain){
   });
   const onTime = routes.filter(r => r.onTime);
   const late = routes.filter(r => !r.onTime);
-  if (rain) onTime.sort((a,b) => a.plan.walkMin - b.plan.walkMin || b.latest.D - a.latest.D);
-  else onTime.sort((a,b) => b.latest.D - a.latest.D || a.plan.arrive - b.plan.arrive);
+  const LD = r => r.latest ? r.latest.D : -1e9;   // 만일을 위해: 못 찾았으면 맨 뒤로
+  if (rain) onTime.sort((a,b) => a.plan.walkMin - b.plan.walkMin || LD(b) - LD(a));
+  else onTime.sort((a,b) => LD(b) - LD(a) || a.plan.arrive - b.plan.arrive);
   late.sort((a,b) => (a.plan.ok ? a.plan.arrive : 1e9) - (b.plan.ok ? b.plan.arrive : 1e9));
   const taxi = {arrive: D + cfg.taxi + K.taxiWalk};
   taxi.onTime = taxi.arrive <= deadline;
@@ -714,7 +717,9 @@ const SKY_NAME = {1:'맑음', 3:'구름많음', 4:'흐림'};
 const pad2 = n => String(n).padStart(2, '0');
 function fcstValue(fcst, date, hour, cat){
   const it = (fcst || []).find(i => i.fcstDate === date && i.fcstTime === pad2(hour) + '00' && i.category === cat);
-  return it ? String(it.fcstValue) : null;
+  if (!it) return null;
+  const v = String(it.fcstValue);
+  return cat === 'TMP' && !/^-?\d+(\.\d+)?$/.test(v) ? null : v;
 }
 function ncstValue(ncst, cat){
   const it = (ncst || []).find(i => i.category === cat);
@@ -745,11 +750,25 @@ const EXAMPLE = {
 };
 const MAIN = ['sinchon','yonsei','ewha','gbk'];
 const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let saved = false;
 let cfg = load();
 
+/* 저장값이 깨졌거나 형식이 다르면(이전 버전, 직접 수정 등) 쓰지 않고 예시값으로 시작한다 */
+function validCfg(c){
+  const okMin = v => Number.isInteger(v) && v >= 1 && v <= 240;
+  if (!c || typeof c !== 'object' || !c.stops || typeof c.stops !== 'object' || Array.isArray(c.stops)) return false;
+  if (!okMin(c.taxi) || !okMin(c.usual)) return false;
+  let any = false;
+  for (const s of STOPS){
+    const x = c.stops[s.id]; if (!x || typeof x !== 'object') return false;
+    if (x.on === true){ if (!okMin(x.min)) return false; any = true; }
+    else if (x.on !== false) return false;
+  }
+  return any;
+}
 function load(){
-  try { const s = localStorage.getItem('wuidang-cfg'); if (s){ const c = JSON.parse(s); if (c && c.stops){ saved = true; return c; } } } catch(e){}
+  try { const s = localStorage.getItem('wuidang-cfg'); if (s){ const c = JSON.parse(s); if (validCfg(c)){ saved = true; return c; } } } catch(e){}
   return JSON.parse(JSON.stringify(EXAMPLE));
 }
 function save(){ try { localStorage.setItem('wuidang-cfg', JSON.stringify(cfg)); saved = true; } catch(e){} }
@@ -759,7 +778,7 @@ function stopRow(s){
   return `<div class="stop ${c.on ? 'on' : ''}" id="row-${s.id}">
     <input type="checkbox" id="on-${s.id}" ${c.on ? 'checked' : ''}>
     <label class="nm" for="on-${s.id}">${s.name}<small>${s.sub}</small></label>
-    <span class="min"><input type="text" inputmode="numeric" id="min-${s.id}" value="${c.min}" aria-label="집에서 ${s.name}까지 걸리는 시간(분)">분</span>
+    <span class="min"><input type="text" inputmode="numeric" id="min-${s.id}" value="${esc(c.min)}" aria-label="집에서 ${s.name}까지 걸리는 시간(분)">분</span>
   </div>`;
 }
 function buildSetup(){
@@ -775,7 +794,7 @@ document.addEventListener('change', e => {
 function readSetup(errs){
   const num = (v, label) => {
     const t = String(v).trim();
-    if (!/^\d+$/.test(t) || +t < 1 || +t > 240){ errs.push(`${label}: 1~240 사이의 숫자(분)로 넣어 주세요. 지금 값: “${t || '빈칸'}”`); return null; }
+    if (!/^\d+$/.test(t) || +t < 1 || +t > 240){ errs.push(`${label}: 1~240 사이의 숫자(분)로 넣어 주세요. 지금 값: “${esc(t) || '빈칸'}”`); return null; }
     return +t;
   };
   const next = {stops:{}};
@@ -892,7 +911,8 @@ async function loadWeather(){
   if (wx.state === 'loading' || (wx.state === 'ok' && Date.now() - wx.at < 10 * 60000)){ applyWx(); return; }
   wx = {state: 'loading'}; applyWx();
   try {
-    const res = await fetch('/api/weather', {cache: 'no-store'});
+    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 10000);   // 10초 안에 답이 없으면 실패로
+    const res = await fetch('/api/weather', {cache: 'no-store', signal: ac.signal}); clearTimeout(timer);
     const j = await res.json();
     if (!j.ok) throw new Error(j.reason || 'error');
     wx = {state: 'ok', ncst: j.ncst, fcst: j.fcst, at: Date.now()};
@@ -932,7 +952,7 @@ function applyWx(){
   // 기온·하늘: 등교 시간대 가운데(마감 15분 전) 시각의 예보. 예보가 아직 없는 지금 시간대는 실황 기온
   const h = Math.floor(Math.max(0, endMin - WX_WINDOW / 2) / 60);
   let t = fcstValue(wx.fcst, date, h, 'TMP');
-  if (t === null && date === nowInfo.date && h === Math.floor(nowInfo.min / 60)){ const v = ncstValue(wx.ncst, 'T1H'); t = v === null ? null : String(Math.round(+v)); }
+  if (t === null && date === nowInfo.date && h === Math.floor(nowInfo.min / 60)){ const v = ncstValue(wx.ncst, 'T1H'); t = v === null || !isFinite(+v) || String(v).trim() === '' ? null : String(Math.round(+v)); }
   const sky = fcstValue(wx.fcst, date, h, 'SKY') ?? fcstValue(wx.fcst, date, h + 1, 'SKY');
   const wet = j.checked.find(c => c.pty !== '0');
   if (!j.hours.length){ el.innerHTML = '수업 시각을 확인하면 그 시간대 날씨를 보여 드려요.'; return; }
