@@ -842,14 +842,14 @@ $('toToday').addEventListener('click', () => {
 $('resetBtn').addEventListener('click', () => { cfg = JSON.parse(JSON.stringify(EXAMPLE)); buildSetup(); showErr('err-setup', []); });
 
 /* 수업 시각 확인: 아이폰 시간 선택기의 '오전 12:00'은 밤 12시(자정)라서 낮 12시로 착각하기 쉽다.
-   새벽 0시~6시 전 수업은 없다고 보고, 이 시각이면 안내하고 계산하지 않는다. */
-const CLASS_MIN = 6 * 60;
+   연세대 수업은 아무리 빨라도 오전 9시에 시작한다(이용자 확인, 11/19). 9시 전이면 안내하고 계산하지 않는다. */
+const CLASS_MIN = 9 * 60;
 function classProblem(){
   const v = $('classT').value; if (!v) return '';
   const m = toMin(v); if (m >= CLASS_MIN) return '';
   const h = Math.floor(m / 60), mm = m % 60;
-  const when = (h === 0 ? (mm ? '밤 12시' : '밤 12시(자정)') : `새벽 ${h}시`) + (mm ? ` ${mm}분` : '');
-  return `수업 시각이 ${when}${when.endsWith('시') ? '로' : '으로'} 되어 있어요. 낮 수업이면 <span class="nw">‘오전’을 ‘오후’로</span> 바꿔 주세요.`;
+  const when = (h === 0 ? (mm ? '밤 12시' : '밤 12시(자정)') : `${h < 6 ? '새벽' : '아침'} ${h}시`) + (mm ? ` ${mm}분` : '');
+  return `수업 시각이 ${when}${when.endsWith('시') ? '로' : '으로'} 되어 있어요. 수업은 9시부터라, 오후 수업이면 <span class="nw">‘오전’을 ‘오후’로</span> 바꿔 주세요.`;
 }
 function checkClass(){
   const msg = classProblem();
