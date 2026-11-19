@@ -294,6 +294,7 @@ input[type=time]::-webkit-datetime-edit{padding:0}
 .wx .src{margin-left:auto;font-size:11px;color:var(--muted);letter-spacing:.3px}
 .switch small .auto{color:var(--warn);font-weight:500}
 .tmr{color:var(--blue);font-weight:500}
+.hint .tmr{font-weight:700}
 /* 소개 화면 */
 button.brand{border:none;background:none;padding:0;cursor:pointer}
 body[data-view="intro"] .steps-nav{display:none}
@@ -857,10 +858,18 @@ function checkClass(){
   return !msg;
 }
 /* 나갈 시각: 기본값은 현재 시각. 수업 시각이 이미 지났으면 '내일 기준'(경로마다 늦어도 나갈 시각)으로 계산.
-   이용자가 나갈 시각을 직접 넣으면 그 시각 그대로 계산한다. */
-let depAuto = true, tomorrow = false;
+   이용자가 나갈 시각을 직접 넣으면 그 시각 그대로 계산한다.
+   직접 넣은 시각이 지금보다 이르면(10분 넘게) 내일 출발로 보고, 그렇다고 분명히 알린다(11/19). */
+let depAuto = true, tomorrow = false, depTmr = false;
+const DEP_GRACE = 10;   // 방금 나선 경우(지금보다 10분 이내로 이른 시각)는 오늘로 본다
+function updateDepTmr(){
+  if (depAuto || !$('depT').value){ depTmr = false; return; }
+  const n = new Date(), nowM = n.getHours() * 60 + n.getMinutes();
+  depTmr = toMin($('depT').value) < nowM - DEP_GRACE;
+  $('depHint').innerHTML = depTmr ? '지금보다 이른 시각이라 <b class="tmr">내일</b> 출발로 계산해요.' : '직접 넣은 시각으로 계산해요.';
+}
 function setNow(){
-  depAuto = true;
+  depAuto = true; depTmr = false;
   const n = new Date(); const nowM = n.getHours() * 60 + n.getMinutes();
   const classT = $('classT').value ? toMin($('classT').value) : 540;
   tomorrow = classT >= CLASS_MIN && nowM >= classT;
@@ -872,7 +881,7 @@ function setNow(){
   }
 }
 $('nowBtn').addEventListener('click', () => setNow());
-$('depT').addEventListener('input', () => { depAuto = false; tomorrow = false; $('depHint').textContent = $('depT').value ? '직접 넣은 시각으로 계산해요.' : ''; });
+$('depT').addEventListener('input', () => { depAuto = false; tomorrow = false; $('depHint').textContent = ''; updateDepTmr(); });
 $('classT').addEventListener('input', () => { checkClass(); if (depAuto) setNow(); });
 
 /* ===== 날씨 불러오기 (확장 E1·E3) =====
@@ -916,7 +925,8 @@ function applyWx(){
   const classT = $('classT').value ? toMin($('classT').value) : 540;
   const buffer = +document.querySelector('input[name=buf]:checked').value;
   const n = new Date(), nowInfo = {date: ymdOf(n), min: n.getHours() * 60 + n.getMinutes()};
-  const day = new Date(n); if (tomorrow) day.setDate(day.getDate() + 1);
+  updateDepTmr();
+  const day = new Date(n); if (tomorrow || depTmr) day.setDate(day.getDate() + 1);
   const date = ymdOf(day), endMin = classT - buffer;
   const j = judgeRain(wx.fcst, wx.ncst, date, endMin, nowInfo);
   // 기온·하늘: 등교 시간대 가운데(마감 15분 전) 시각의 예보. 예보가 아직 없는 지금 시간대는 실황 기온
@@ -934,7 +944,7 @@ function applyWx(){
     return;
   }
   const verdict = j.rain === null ? '예보가 아직 없어요' : j.rain ? `<b>${PTY_NAME[wet.pty] || '비'} 예보 있음</b>` : '비 예보 없음';
-  const head = `${tomorrow ? '내일 ' : ''}등교 시간(${span}) 연세대 <b>${t !== null ? t + '°C' : '–'}</b> · ${SKY_NAME[sky] || '–'}`;
+  const head = `${tomorrow || depTmr ? '내일 ' : ''}등교 시간(${span}) 연세대 <b>${t !== null ? t + '°C' : '–'}</b> · ${SKY_NAME[sky] || '–'}`;
   el.innerHTML = `<span>${head} · ${verdict}</span><span class="src">자료: 기상청</span>`;
   if (j.rain) el.classList.add('rain');
   autoRain(j.rain === true);
@@ -951,6 +961,7 @@ $('toResult').addEventListener('click', () => {
   if (!$('classT').value) errs.push('수업 시작 시각을 넣어 주세요.');
   else if (!checkClass()) errs.push('수업 시작 시각을 확인해 주세요.');
   if (!$('depT').value && !tomorrow) errs.push('집에서 나갈 시각을 넣어 주세요.');
+  updateDepTmr();
   showErr('err-today', errs);
   if (errs.length) return;
   const classT = toMin($('classT').value);
@@ -960,7 +971,7 @@ $('toResult').addEventListener('click', () => {
     lastResult = {res, D: res.D0, classT, buffer, rain, rainAuto, tomorrow: true};
   } else {
     const D = toMin($('depT').value);
-    lastResult = {res: evaluate(cfg, classT, D, buffer, rain), D, classT, buffer, rain, rainAuto, tomorrow: false};
+    lastResult = {res: evaluate(cfg, classT, D, buffer, rain), D, classT, buffer, rain, rainAuto, tomorrow: false, depTmr};
   }
   renderResult(); reached = 3; go('result');
 });
@@ -1109,9 +1120,9 @@ function rowCompact(r, res, D){
 }
 
 function renderResult(){
-  const {res, D, classT, buffer, rain, tomorrow: tmr} = lastResult;
+  const {res, D, classT, buffer, rain, tomorrow: tmr, depTmr: dTmr} = lastResult;
   const best = res.routes.find(r => r.onTime);
-  let html = `<div class="cond"><span>${tmr ? '<b class="tmr">내일 기준</b> · ' : `<b class="mono">${fmt(D)}</b> 출발 → `}<b class="mono">${fmt(classT)}</b> 수업${buffer ? ` · ${buffer}분 일찍` : ''}${rain ? (lastResult.rainAuto ? ' · 비 예보' : ' · 비') : ''}</span>`;
+  let html = `<div class="cond"><span>${tmr ? '<b class="tmr">내일 기준</b> · ' : `${dTmr ? '<b class="tmr">내일</b> ' : ''}<b class="mono">${fmt(D)}</b> 출발 → `}<b class="mono">${fmt(classT)}</b> 수업${buffer ? ` · ${buffer}분 일찍` : ''}${rain ? (lastResult.rainAuto ? ' · 비 예보' : ' · 비') : ''}</span>`;
   if (best && res.extra !== null) html += res.extra > 0 ? `<span class="cond-good">평소보다 ${res.extra}분 더 잘 수 있어요</span>` : `<span class="cond-good">지금 가는 길이 가장 좋아요</span>`;
   html += `</div>`;
   if (res.routes.some(r => r.stop.kind === 'hub' && r.plan.ok && r.plan.state === 'gap' && r.plan.mode === 'walk'))
