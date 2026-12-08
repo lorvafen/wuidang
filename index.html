@@ -495,11 +495,8 @@ input:focus,select:focus{background:var(--card);border-color:var(--blue);box-sha
     <div class="panel">
       <div class="stops" id="stopsMain"></div>
       <details class="more"><summary>다른 하차 지점 더 보기</summary><div class="stops" id="stopsExt"></div></details>
-      <div class="pair">
-        <label class="mini" for="taxiMin"><span>택시로 성암관까지</span><span class="min"><input type="text" inputmode="numeric" id="taxiMin">분</span></label>
-        <label class="mini" for="usualMin"><span>평소 위당관까지</span><span class="min"><input type="text" inputmode="numeric" id="usualMin">분</span></label>
-      </div>
-      <p class="hint">택시는 모든 경로가 늦을 때만, 평소 시간은 비교용이에요. <span class="ex">예시값</span> 강남권 출발 가정 · 주소는 묻지 않고 이 브라우저에만 저장해요.</p>
+      <label class="mini" for="taxiMin"><span>택시로 성암관까지</span><span class="min"><input type="text" inputmode="numeric" id="taxiMin">분</span></label>
+      <p class="hint">택시는 모든 경로가 늦을 때만 안내해요. <span class="ex">예시값</span> 강남권 출발 가정 · 주소는 묻지 않고 이 브라우저에만 저장해요.</p>
       <div class="errors" id="err-setup" hidden></div>
     </div>
     <div class="actions">
@@ -681,8 +678,7 @@ function evaluate(cfg, classT, D, buffer, rain){
   taxi.onTime = taxi.arrive <= deadline;
   const latests = routes.filter(r => r.latest).map(r => r.latest.D);
   const bestLatest = latests.length ? Math.max(...latests) : null;
-  const extra = bestLatest === null ? null : bestLatest - (deadline - cfg.usual);
-  return {deadline, routes:onTime.concat(late), anyOnTime:onTime.length > 0, taxi, extra, bestLatest};
+  return {deadline, routes:onTime.concat(late), anyOnTime:onTime.length > 0, taxi, bestLatest};
 }
 // 내일 기준: 경로마다 '늦어도 나갈 시각'에 나간다고 보고 계산
 function evaluateTomorrow(cfg, classT, buffer, rain){
@@ -699,9 +695,8 @@ function evaluateTomorrow(cfg, classT, buffer, rain){
   else onTime.sort((a,b) => b.latest.D - a.latest.D || a.plan.arrive - b.plan.arrive);
   const taxi = {arrive: deadline, onTime: true};
   const bestLatest = onTime.length ? Math.max(...onTime.map(r => r.latest.D)) : null;
-  const extra = bestLatest === null ? null : bestLatest - (deadline - cfg.usual);
   const D0 = onTime.length ? Math.min(...onTime.map(r => r.D)) : deadline - cfg.taxi - K.taxiWalk;
-  return {deadline, routes: onTime.concat(late), anyOnTime: onTime.length > 0, taxi, extra, bestLatest, D0};
+  return {deadline, routes: onTime.concat(late), anyOnTime: onTime.length > 0, taxi, bestLatest, D0};
 }
 /* ===== 계산 로직 끝 ===== */
 
@@ -746,7 +741,7 @@ function judgeRain(fcst, ncst, date, endMin, now){
 const EXAMPLE = {
   stops: {sinchon:{on:true,min:35}, yonsei:{on:false,min:45}, ewha:{on:true,min:50}, gbk:{on:true,min:30},
           post:{on:false,min:45}, yeonhui:{on:false,min:45}, gyeongui:{on:false,min:40}},
-  taxi: 20, usual: 60
+  taxi: 20
 };
 const MAIN = ['sinchon','yonsei','ewha','gbk'];
 const $ = id => document.getElementById(id);
@@ -758,7 +753,7 @@ let cfg = load();
 function validCfg(c){
   const okMin = v => Number.isInteger(v) && v >= 1 && v <= 240;
   if (!c || typeof c !== 'object' || !c.stops || typeof c.stops !== 'object' || Array.isArray(c.stops)) return false;
-  if (!okMin(c.taxi) || !okMin(c.usual)) return false;
+  if (!okMin(c.taxi)) return false;   // 예전 저장값에 있던 usual(평소 시간)은 12/9부터 쓰지 않아 검사하지 않는다
   let any = false;
   for (const s of STOPS){
     const x = c.stops[s.id]; if (!x || typeof x !== 'object') return false;
@@ -784,7 +779,7 @@ function stopRow(s){
 function buildSetup(){
   $('stopsMain').innerHTML = STOPS.filter(s => MAIN.includes(s.id)).map(stopRow).join('');
   $('stopsExt').innerHTML = STOPS.filter(s => !MAIN.includes(s.id)).map(stopRow).join('');
-  $('taxiMin').value = cfg.taxi; $('usualMin').value = cfg.usual;
+  $('taxiMin').value = cfg.taxi;
 }
 document.addEventListener('change', e => {
   const m = e.target.id && e.target.id.match(/^on-(.+)$/);
@@ -804,7 +799,6 @@ function readSetup(errs){
     next.stops[s.id] = {on, min: (min === null ? raw : (on ? min : (/^\d+$/.test(min) ? +min : min)))};
   });
   next.taxi = num($('taxiMin').value, '택시 시간');
-  next.usual = num($('usualMin').value, '평소 시간');
   if (!STOPS.some(s => next.stops[s.id].on)) errs.push('내릴 수 있는 곳을 하나 이상 골라 주세요.');
   return next;
 }
@@ -1146,7 +1140,6 @@ function renderResult(){
   const {res, D, classT, buffer, rain, tomorrow: tmr, depTmr: dTmr} = lastResult;
   const best = res.routes.find(r => r.onTime);
   let html = `<div class="cond"><span>${tmr ? '<b class="tmr">내일 기준</b> · ' : `${dTmr ? '<b class="tmr">내일</b> ' : ''}<b class="mono">${fmt(D)}</b> 출발 → `}<b class="mono">${fmt(classT)}</b> 수업${buffer ? ` · ${buffer}분 일찍` : ''}${rain ? (lastResult.rainAuto ? ' · 비 예보' : ' · 비') : ''}</span>`;
-  if (best && res.extra !== null) html += res.extra > 0 ? `<span class="cond-good">평소보다 ${res.extra}분 더 잘 수 있어요</span>` : `<span class="cond-good">지금 가는 길이 가장 좋아요</span>`;
   html += `</div>`;
   if (res.routes.some(r => r.stop.kind === 'hub' && r.plan.ok && r.plan.state === 'gap' && r.plan.mode === 'walk'))
     html += `<div class="note info">이 시간에는 백양누리 셔틀이 없어요(10:45~12:35). 걷는 시간이 짧은 경로를 고르세요.</div>`;
