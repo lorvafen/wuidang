@@ -572,6 +572,8 @@ const K = {
   hubRide: 7,        // 백양누리 탑승 → 위당관 도착
   hubWalk: 14,       // 백양누리 → 위당관 도보 (카카오 추정)
   hubShuttleWalk: 4, // 셔틀 이용 시 걷는 시간(하차 후)
+  shuttleMaxLater: 10, // 셔틀이 걷기보다 이만큼(분) 넘게 늦게 도착하면 셔틀을 고르지 않는다(긴 대기 방지, 12/9)
+  shuttleSafe: 3,    // 맑은 날: 셔틀로 가도 목표보다 이만큼(분) 일찍 도착하면 '늦을 걱정 없음' → 덜 걷는 셔틀 (12/9)
   gbkCatch: 8,       // 백양누리 출발 후 이 시간 안에 경복궁역에 있어야 탑승 (이른 쪽 가정)
   gbkBoard: 10,      // 백양누리 출발 후 경복궁역 출발 (추정)
   gbkToRoom: 13,     // 경복궁역 → 위당관 (11~13분 중 최댓값)
@@ -627,7 +629,12 @@ function planAt(stop, pre, D, deadline, rain){
       if (rides.length) return {...rides[0], alt, byRain: rides[0].arrive > fastest};
       if (walkArr <= deadline && (sh || scs)) return {...walk, alt, rainFallback:true};
     }
-    // 가장 빨리 도착하는 것. 같으면 덜 걷는 것(셔틀)
+    /* 맑은 날(12/9, 동료피드백 뒤 이용자 결정):
+       늦을 걱정이 없으면(셔틀로도 목표보다 shuttleSafe분 이상 일찍 도착) 덜 걷는 셔틀,
+       늦을 여지가 있으면 걷기(뛰어서라도 맞출 수 있으니). 걸어도 늦으면 가장 빨리 도착하는 것 */
+    const safe = [sh, scs].filter(o => o && o.arrive <= deadline - K.shuttleSafe && o.arrive - walkArr <= K.shuttleMaxLater).sort((a,b) => a.walkMin - b.walkMin || a.arrive - b.arrive);
+    if (safe.length) return {...safe[0], alt, bySafe: safe[0].arrive > fastest};
+    if (walkArr <= deadline) return {...walk, alt, tight: [sh, scs].some(o => o && o.arrive <= deadline)};
     const pick = opts.slice().sort((a,b) => a.arrive - b.arrive || a.walkMin - b.walkMin)[0];
     return {...pick, alt};
   }
@@ -1086,9 +1093,10 @@ function why(r){
     if (p.mode !== 'walk') parts.push(`걸으면 ${fmt(a.walkArr)}`);
     const others = parts.length ? ` (다른 방법: ${parts.join(', ')} 도착)` : '';
     const scsNote = ' 신촌역 셔틀은 시간표와 다를 수 있어요.';
-    if (p.mode === 'scs') return `${p.byRain ? '비 오는 날이라 덜 걷는 신촌역 셔틀로 안내해요.' : '신촌역 셔틀이 가장 빨라요.'}${others}${scsNote}`;
-    if (p.mode === 'shuttle') return `${p.byRain ? '비 오는 날이라 셔틀로 안내해요. ' : ''}백양누리에서 ${p.wait}분 기다렸다 셔틀을 타면 ${fmt(p.arrive)} 도착이에요.${others}${a.scsArr !== null ? scsNote : ''}`;
+    if (p.mode === 'scs') return `${p.byRain ? '비 오는 날이라 덜 걷는 신촌역 셔틀로 안내해요.' : p.bySafe ? '늦을 걱정이 없어 덜 걷는 신촌역 셔틀로 안내해요.' : '신촌역 셔틀이 가장 빨라요.'}${others}${scsNote}`;
+    if (p.mode === 'shuttle') return `${p.byRain ? '비 오는 날이라 셔틀로 안내해요. ' : p.bySafe ? '늦을 걱정이 없어 덜 걷는 셔틀로 안내해요. ' : ''}백양누리에서 ${p.wait}분 기다렸다 셔틀을 타면 ${fmt(p.arrive)} 도착이에요.${others}${a.scsArr !== null ? scsNote : ''}`;
     if (p.rainFallback) return `셔틀로는 늦어요. 걸어가세요.${others}`;
+    if (p.tight) return `셔틀은 여유가 빠듯해 늦을 수 있어서 걷는 길로 안내해요. 걸으면 서둘러서라도 맞출 수 있어요.${others}`;
     if (p.state === 'gap' && a.scsArr === null) return '이 시간에는 백양누리 셔틀이 없어요(10:45~12:35). 걸어 올라가야 해요.';
     return `바로 걷는 게 가장 빨라요.${others}`;
   }
@@ -1096,6 +1104,8 @@ function why(r){
     if (p.state === 'gap') return '이 시간에는 백양누리 셔틀이 없어요(10:45~12:35). 걸어 올라가야 해요.';
     if (p.state === 'end') return '오늘 셔틀 운행이 끝났어요. 걸어 올라가야 해요.';
     if (p.mode === 'shuttle' && p.byRain) return `비 오는 날이라 셔틀로 안내해요. 걸으면 ${fmt(p.altArrive)} 도착으로 조금 빠르지만 셔틀로도 늦지 않아요.`;
+    if (p.mode === 'shuttle' && p.bySafe) return `늦을 걱정이 없어 덜 걷는 셔틀로 안내해요. 백양누리에서 ${p.wait}분 기다렸다 타면 ${fmt(p.arrive)}, 걸으면 ${fmt(p.altArrive)} 도착이에요.`;
+    if (p.tight) return `셔틀로 가면 ${fmt(p.altArrive)} 도착이라 여유가 빠듯해요. 늦을 수 있어서 걷는 길로 안내해요.`;
     if (p.mode === 'shuttle') return `백양누리에서 ${p.wait}분 기다렸다 셔틀을 타면 ${fmt(p.arrive)}, 걸으면 ${fmt(p.altArrive)} 도착이라 셔틀이 빠르거나 같아요.`;
     if (p.rainFallback) return `셔틀로 가면 ${fmt(p.altArrive)} 도착이라 늦어요. 걸어가세요.`;
     if (p.altBoard !== undefined) return `다음 셔틀이 ${fmt(p.altBoard)}(대기 ${p.wait}분)라 기다리면 ${fmt(p.altArrive)} 도착이에요. 바로 걷는 게 빨라요.`;
