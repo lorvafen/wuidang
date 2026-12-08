@@ -635,7 +635,8 @@ function planAt(stop, pre, D, deadline, rain){
     const safe = [sh, scs].filter(o => o && o.arrive <= deadline - K.shuttleSafe && o.arrive - walkArr <= K.shuttleMaxLater).sort((a,b) => a.walkMin - b.walkMin || a.arrive - b.arrive);
     if (safe.length) return {...safe[0], alt, bySafe: safe[0].arrive > fastest};
     if (walkArr <= deadline) return {...walk, alt, tight: [sh, scs].some(o => o && o.arrive <= deadline)};
-    const pick = opts.slice().sort((a,b) => a.arrive - b.arrive || a.walkMin - b.walkMin)[0];
+    // 걸어도 늦으면 가장 빨리 도착하는 것. 도착이 같으면 걷기(뛰면 더 당길 수 있으니)
+    const pick = opts.slice().sort((a,b) => a.arrive - b.arrive || (a.mode === 'walk' ? -1 : b.mode === 'walk' ? 1 : a.walkMin - b.walkMin))[0];
     return {...pick, alt};
   }
   // 경복궁역 (오전만)
