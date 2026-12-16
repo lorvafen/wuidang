@@ -581,6 +581,7 @@ const K = {
   hubRide: 7,        // 백양누리 탑승 → 위당관 도착
   hubWalk: 14,       // 백양누리 → 위당관 도보 (카카오 추정)
   hubShuttleWalk: 4, // 셔틀 이용 시 걷는 시간(하차 후)
+  rainMaxLater: 20,  // 비 오는 날에도 셔틀이 걷기보다 이만큼(분) 넘게 늦으면(운행 전·긴 대기) 걷기로 (12/17)
   shuttleMaxLater: 10, // 셔틀이 걷기보다 이만큼(분) 넘게 늦게 도착하면 셔틀을 고르지 않는다(긴 대기 방지, 12/9)
   hurry: 5,          // 수업 이 시간(분) 전보다 늦게 도착하면 노란색 '빠듯'(서둘러야 해요) (12/17, 10분 → 5분)
   shuttleSafe: 5,    // 맑은 날: 셔틀로도 수업 이만큼(분) 전에 도착하면 '늦을 걱정 없음' → 덜 걷는 셔틀. '빠듯' 기준과 같게 둔다(12/17)
@@ -635,9 +636,10 @@ function planAt(stop, pre, D, deadline, rain){
     const alt = {walkArr, shArr: sh ? sh.arrive : null, scsArr: scs ? scs.arrive : null, scsBoard: scs ? scs.board : null};
     const fastest = Math.min(...opts.map(o => o.arrive));
     if (rain){
-      const rides = [sh, scs].filter(o => o && o.arrive <= deadline).sort((a,b) => a.walkMin - b.walkMin || a.arrive - b.arrive);
+      const ridesOn = [sh, scs].filter(o => o && o.arrive <= deadline);
+      const rides = ridesOn.filter(o => o.arrive - walkArr <= K.rainMaxLater).sort((a,b) => a.walkMin - b.walkMin || a.arrive - b.arrive);
       if (rides.length) return {...rides[0], alt, byRain: rides[0].arrive > fastest};
-      if (walkArr <= deadline && (sh || scs)) return {...walk, alt, rainFallback:true};
+      if (walkArr <= deadline && (sh || scs)) return {...walk, alt, rainFallback: !ridesOn.length, longWait: ridesOn.length > 0};
     }
     /* 맑은 날(12/9, 동료피드백 뒤 이용자 결정):
        늦을 걱정이 없으면(셔틀로도 수업 shuttleSafe분 전까지 도착) 덜 걷는 셔틀,
@@ -646,7 +648,9 @@ function planAt(stop, pre, D, deadline, rain){
     if (safe.length) return {...safe[0], alt, bySafe: safe[0].arrive > fastest};
     // 빠듯할 때: 걷기가 셔틀보다 늦지 않으면 걷기(뛰어서 당길 수 있으니). 셔틀이 더 빠르면 셔틀(12/17: 기준이 10분으로 넓어져, 더 늦는 걷기를 고르지 않게)
     const ridesOk = [sh, scs].filter(o => o && o.arrive <= deadline);
-    if (walkArr <= deadline && ridesOk.every(o => walkArr <= o.arrive)) return {...walk, alt, tight: ridesOk.length > 0};
+    // tight: 셔틀이 제시간이긴 한데 여유가 빠듯해서 걷기. longWait: 셔틀을 한참 기다려야 해서(운행 전 등) 걷기 (12/17 구분)
+    const near = ridesOk.filter(o => o.arrive - walkArr <= K.shuttleMaxLater);
+    if (walkArr <= deadline && ridesOk.every(o => walkArr <= o.arrive)) return {...walk, alt, tight: near.length > 0, longWait: ridesOk.length > 0 && !near.length};
     // 걸어도 늦으면 가장 빨리 도착하는 것. 도착이 같으면 걷기(뛰면 더 당길 수 있으니)
     const pick = opts.slice().sort((a,b) => a.arrive - b.arrive || (a.mode === 'walk' ? -1 : b.mode === 'walk' ? 1 : a.walkMin - b.walkMin))[0];
     return {...pick, alt};
@@ -1038,14 +1042,14 @@ function legsOf(r, D){
   } else if (s.kind === 'hub'){
     if (p.mode === 'scs'){
       L.push({m:'walk', a:p.drop, b:p.stopAt, from:s.name, to:'홍익문고 앞', note:`${K.scsToStop}분 · 3번 출구 쪽 (추정)`});
-      if (p.wait > 0) L.push({m:'wait', a:p.stopAt, b:p.board, from:'홍익문고 앞', to:'홍익문고 앞', note:`신촌역 셔틀 ${fmt(p.board)} 출발까지 ${p.wait}분`});
+      if (p.wait > 0) L.push({m:'wait', a:p.stopAt, b:p.board, from:'홍익문고 앞', to:'홍익문고 앞', note:`신촌역 셔틀 ${fmt(p.board)} 출발까지 ${hm(p.wait)}`});
       L.push({m:'shuttle', a:p.board, b:p.board + K.scsRide, from:'홍익문고 앞', to:'성암관', note:`${fmt(p.board)} 출발 · 약 ${K.scsRide}분(추정). 시간표와 다를 수 있어요`});
       L.push({m:'walk', a:p.board + K.scsRide, b:p.arrive, from:'성암관', to:'위당관', note:`${K.taxiWalk}분`});
     } else if (p.mode === 'walk'){
       L.push({m:'walk', a:p.drop, b:p.arrive, from:s.name, to:'위당관', note:`백양누리 경유 · ${s.toHub + K.hubWalk}분`});
     } else {
       L.push({m:'walk', a:p.drop, b:p.hub, from:s.name, to:'백양누리', note:`${s.toHub}분`});
-      if (p.wait > 0) L.push({m:'wait', a:p.hub, b:p.board, from:'백양누리', to:'백양누리', note:`셔틀 ${fmt(p.board)} 출발까지 ${p.wait}분`});
+      if (p.wait > 0) L.push({m:'wait', a:p.hub, b:p.board, from:'백양누리', to:'백양누리', note:`셔틀 ${fmt(p.board)} 출발까지 ${hm(p.wait)}`});
       L.push({m:'shuttle', a:p.board, b:p.board + SH_RIDE_HUB, from:'백양누리', to:'청송대 삼거리', note:`${fmt(p.board)} 출발`});
       L.push({m:'walk', a:p.board + SH_RIDE_HUB, b:p.arrive, from:'청송대 삼거리', to:'위당관', note:`${p.arrive - p.board - SH_RIDE_HUB}분`});
     }
@@ -1061,6 +1065,8 @@ function taxiLegs(D){
           {m:'walk', a:D + cfg.taxi, b:D + cfg.taxi + K.taxiWalk, from:'성암관', to:'위당관', note:`${K.taxiWalk}분`}];
 }
 
+// 60분이 넘는 시간은 '6시간 16분'처럼(12/17: '수업 376분 전' 같은 표시 방지)
+const hm = m => m >= 60 ? `${Math.floor(m/60)}시간${m % 60 ? ' ' + (m % 60) + '분' : ''}` : `${m}분`;
 const dur = m => m >= 60 ? `<b>${Math.floor(m/60)}</b>시간 <b>${m % 60}</b>분` : `<b>${m}</b>분`;
 function bar(L){
   return `<div class="bar" aria-hidden="true">` + L.map(l => {
@@ -1106,8 +1112,9 @@ function why(r){
     const others = parts.length ? ` (다른 방법: ${parts.join(', ')} 도착)` : '';
     const scsNote = ' 신촌역 셔틀은 시간표와 다를 수 있어요.';
     if (p.mode === 'scs') return `${p.byRain ? '비 오는 날이라 덜 걷는 신촌역 셔틀로 안내해요.' : p.bySafe ? '늦을 걱정이 없어 덜 걷는 신촌역 셔틀로 안내해요.' : '신촌역 셔틀이 가장 빨라요.'}${others}${scsNote}`;
-    if (p.mode === 'shuttle') return `${p.byRain ? '비 오는 날이라 셔틀로 안내해요. ' : p.bySafe ? '늦을 걱정이 없어 덜 걷는 셔틀로 안내해요. ' : ''}백양누리에서 ${p.wait}분 기다렸다 셔틀을 타면 ${fmt(p.arrive)} 도착이에요.${others}${a.scsArr !== null ? scsNote : ''}`;
+    if (p.mode === 'shuttle') return `${p.byRain ? '비 오는 날이라 셔틀로 안내해요. ' : p.bySafe ? '늦을 걱정이 없어 덜 걷는 셔틀로 안내해요. ' : ''}백양누리에서 ${hm(p.wait)} 기다렸다 셔틀을 타면 ${fmt(p.arrive)} 도착이에요.${others}${a.scsArr !== null ? scsNote : ''}`;
     if (p.rainFallback) return `셔틀로는 늦어요. 걸어가세요.${others}`;
+    if (p.longWait) return `셔틀은 한참 기다려야 해서 바로 걷는 길로 안내해요.${others}`;
     if (p.tight) return `셔틀은 여유가 빠듯해 늦을 수 있어서 걷는 길로 안내해요. 걸으면 서둘러서라도 맞출 수 있어요.${others}`;
     if (p.state === 'gap' && a.scsArr === null) return '이 시간에는 백양누리 셔틀이 없어요(10:45~12:35). 걸어 올라가야 해요.';
     return `바로 걷는 게 가장 빨라요.${others}`;
@@ -1116,15 +1123,16 @@ function why(r){
     if (p.state === 'gap') return '이 시간에는 백양누리 셔틀이 없어요(10:45~12:35). 걸어 올라가야 해요.';
     if (p.state === 'end') return '오늘 셔틀 운행이 끝났어요. 걸어 올라가야 해요.';
     if (p.mode === 'shuttle' && p.byRain) return `비 오는 날이라 셔틀로 안내해요. 걸으면 ${fmt(p.altArrive)} 도착으로 조금 빠르지만 셔틀로도 늦지 않아요.`;
-    if (p.mode === 'shuttle' && p.bySafe) return `늦을 걱정이 없어 덜 걷는 셔틀로 안내해요. 백양누리에서 ${p.wait}분 기다렸다 타면 ${fmt(p.arrive)}, 걸으면 ${fmt(p.altArrive)} 도착이에요.`;
+    if (p.mode === 'shuttle' && p.bySafe) return `늦을 걱정이 없어 덜 걷는 셔틀로 안내해요. 백양누리에서 ${hm(p.wait)} 기다렸다 타면 ${fmt(p.arrive)}, 걸으면 ${fmt(p.altArrive)} 도착이에요.`;
     if (p.tight) return `셔틀로 가면 ${fmt(p.altArrive)} 도착이라 여유가 빠듯해요. 늦을 수 있어서 걷는 길로 안내해요.`;
-    if (p.mode === 'shuttle') return `백양누리에서 ${p.wait}분 기다렸다 셔틀을 타면 ${fmt(p.arrive)}, 걸으면 ${fmt(p.altArrive)} 도착이라 셔틀이 빠르거나 같아요.`;
+    if (p.mode === 'shuttle') return `백양누리에서 ${hm(p.wait)} 기다렸다 셔틀을 타면 ${fmt(p.arrive)}, 걸으면 ${fmt(p.altArrive)} 도착이라 셔틀이 빠르거나 같아요.`;
     if (p.rainFallback) return `셔틀로 가면 ${fmt(p.altArrive)} 도착이라 늦어요. 걸어가세요.`;
-    if (p.altBoard !== undefined) return `다음 셔틀이 ${fmt(p.altBoard)}(대기 ${p.wait}분)라 기다리면 ${fmt(p.altArrive)} 도착이에요. 바로 걷는 게 빨라요.`;
+    if (p.longWait) return `다음 셔틀이 ${fmt(p.altBoard)}(대기 ${hm(p.wait)})라 한참 기다려야 해서 바로 걷는 길로 안내해요.`;
+    if (p.altBoard !== undefined) return `다음 셔틀이 ${fmt(p.altBoard)}(대기 ${hm(p.wait)})라 기다리면 ${fmt(p.altArrive)} 도착이에요. 바로 걷는 게 빨라요.`;
   }
   if (s.kind === 'gbk'){
     const w = gbkWait(r);
-    const longWait = w >= WAIT_LONG ? `경복궁역에서 약 ${w}분 기다려야 해요.${r.latest ? ` 늦어도 ${fmt(r.latest.D)}에 나가면 돼요.` : ''} ` : '';
+    const longWait = w >= WAIT_LONG ? `경복궁역에서 약 ${hm(w)} 기다려야 해요.${r.latest ? ` 늦어도 ${fmt(r.latest.D)}에 나가면 돼요.` : ''} ` : '';
     return `${longWait}경복궁역 셔틀은 출발 시각이 정해져 있지 않아 약 ${fmt(p.board)}로 추정했어요. 일찍 올 수 있으니 ${fmt(p.base + K.gbkCatch)}까지는 역에 있어야 해요.`;
   }
   return `${s.name}에서 위당관까지 도보 약 ${s.walk}분(카카오맵 추정).`;
@@ -1135,8 +1143,8 @@ function why(r){
 const isHurry = (arrive, classT) => arrive <= classT && classT - arrive < K.hurry;
 function arrPill(arrive, deadline, classT){
   const c = classT ?? deadline, d = c - arrive;
-  if (d < 0) return `<span class="pill late">${-d}분 지각</span>`;
-  const txt = d === 0 ? '수업 시각에 도착' : `수업 ${d}분 전`;
+  if (d < 0) return `<span class="pill late">${hm(-d)} 지각</span>`;
+  const txt = d === 0 ? '수업 시각에 도착' : `수업 ${hm(d)} 전`;
   return d >= K.hurry ? `<span class="pill ok">${txt}</span>` : `<span class="pill warn">${txt} · 빠듯</span>`;
 }
 function pill(r, deadline, classT){
@@ -1152,7 +1160,7 @@ function routeCard(r, res, D, rain, picked){
   return `<article class="rc ${picked ? 'picked' : 'best'}">
     <div class="rc-head"><span class="rc-tag">${picked ? '선택한 경로' : '추천'}</span><span class="rc-name">${r.stop.name} 경유</span><span class="rc-sub">${r.stop.sub}</span></div>
     <div class="rc-top"><span class="rc-dur">${dur(p.arrive - D2)}</span><span class="rc-arr">${fmt(p.arrive)} 도착</span>${pill(r, res.deadline, res.classT)}</div>
-    <div class="rc-leave">${r.latest ? `늦어도 <b class="mono">${fmt(r.latest.D)}</b> 출발${r.latest.D < D2 ? ' · <span class="waitflag">이미 지났어요</span>' : ''}` : '이 수업 시각에는 이 경로로 맞출 수 없어요'}${rainSh}${gbkWait(r) >= WAIT_LONG ? ` · <span class="waitflag">경복궁역 ${gbkWait(r)}분 대기</span>` : ''}</div>
+    <div class="rc-leave">${r.latest ? `늦어도 <b class="mono">${fmt(r.latest.D)}</b> 출발${r.latest.D < D2 ? ' · <span class="waitflag">이미 지났어요</span>' : ''}` : '이 수업 시각에는 이 경로로 맞출 수 없어요'}${rainSh}${gbkWait(r) >= WAIT_LONG ? ` · <span class="waitflag">경복궁역 ${hm(gbkWait(r))} 대기</span>` : ''}</div>
     ${isHurry(p.arrive, res.classT) ? `<p class="hurry">수업 ${K.hurry}분 전까지는 도착하기 어려워요. 서둘러야 해요.</p>` : ''}
     ${bar(L)}
     <div class="sls">${summaryLegs(L)}</div>
@@ -1165,7 +1173,7 @@ function rowCompact(r, res, D, rec){
   // 이용 불가인데 '늦어도' 시각이 나갈 시각보다 이르면(예: 오후 수업에 경복궁역 10:23) 이미 지난 시각이라 오해를 부른다 → 이유를 짧게
   const passed = !p.ok && r.latest && r.latest.D < D2;
   const leave = (passed ? (r.stop.kind === 'gbk' ? '오전 셔틀만 다녀요' : '이 시각엔 갈 수 없어요')
-                : r.latest ? `늦어도 <b class="mono">${fmt(r.latest.D)}</b>` : '시간 맞출 수 없음') + (gbkWait(r) >= WAIT_LONG ? ` · <span class="waitflag">대기 ${gbkWait(r)}분</span>` : '');
+                : r.latest ? `늦어도 <b class="mono">${fmt(r.latest.D)}</b>` : '시간 맞출 수 없음') + (gbkWait(r) >= WAIT_LONG ? ` · <span class="waitflag">대기 ${hm(gbkWait(r))}</span>` : '');
   return `<details class="r2${rec ? ' rec' : ''}${p.ok ? ' pick' : ''}" data-sid="${r.stop.id}"><summary>
       <span class="r2-name">${rec ? '<span class="r2-tag">추천</span>' : ''}${r.stop.name}</span>
       <span class="r2-leave">${leave}</span>
