@@ -265,6 +265,9 @@ input[type=time],input[type=text],select{font-size:15px;padding:6px 10px}
 .hr .ms span{font-size:11px;padding:0 5px}
 /* 처음엔 앞차·탈 차·뒷차만, 전체 시간표 보기를 누르면 전체 (12/17) */
 .ttside:not(.all) .full{display:none}
+.tts-for{margin:0;font-size:12px;color:var(--ink2);display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
+.tts-for > span{font-size:11px;font-weight:600;color:var(--blue)}
+.tts-back{margin-left:auto;border:none;background:none;color:var(--blue);font-size:11px;padding:0;text-decoration:underline;text-underline-offset:2px}
 .ttside .full{display:flex;flex-direction:column;gap:2px}
 .near{list-style:none;margin:2px 0;padding:0;display:flex;flex-direction:column;gap:4px}
 .near li{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:6px 10px;border-radius:10px;background:var(--canvas);font-size:12px;color:var(--ink2)}
@@ -1163,32 +1166,11 @@ function rowCompact(r, res, D){
     </summary><div class="r2-body">${p.ok ? bar(L) + `<div class="sls">${summaryLegs(L)}</div>` : ''}<p class="why">${why(r)}</p>${p.ok ? timeline(L) : ''}</div></details>`;
 }
 
-function renderResult(){
-  const {res, D, classT, buffer, rain, tomorrow: tmr, depTmr: dTmr} = lastResult;
-  const best = res.routes.find(r => r.onTime);
-  let html = `<div class="cond"><span>${tmr ? '<b class="tmr">내일 기준</b> · ' : `${dTmr ? '<b class="tmr">내일</b> ' : ''}<b class="mono">${fmt(D)}</b> 출발 → `}<b class="mono">${fmt(classT)}</b> 수업${buffer ? ` · ${buffer}분 일찍` : ''}${rain ? (lastResult.rainAuto ? ' · 비 예보' : ' · 비') : ''}</span>`;
-  html += `</div>`;
-  if (res.routes.some(r => r.stop.kind === 'hub' && r.plan.ok && r.plan.state === 'gap' && r.plan.mode === 'walk'))
-    html += `<div class="note info">이 시간에는 백양누리 셔틀이 없어요(10:45~12:35). 걷는 시간이 짧은 경로를 고르세요.</div>`;
-
-  if (best) html += routeCard(best, res, D, rain);
-  else {
-    const L = taxiLegs(D), lateBy = res.taxi.arrive - res.deadline;
-    const tOk = res.taxi.onTime;
-    const tPill = arrPill(res.taxi.arrive, res.deadline, classT);
-    html += `<article class="rc best ${tOk ? '' : 'taxi'}">
-      <div class="rc-head"><span class="rc-tag">${tOk ? '택시 추천' : '가장 빠른 방법'}</span><span class="rc-name">${tOk ? '대중교통·셔틀로는 늦어요. 택시를 타세요' : '택시를 타도 늦어요. 그래도 가장 빨리 가는 방법이에요'}</span></div>
-      <div class="rc-top"><span class="rc-dur">${dur(res.taxi.arrive - D)}</span><span class="rc-arr">${fmt(res.taxi.arrive)} 도착 (예상)</span>${tPill}</div>
-      ${tOk && isHurry(res.taxi.arrive, classT) ? `<p class="hurry">수업 ${K.hurry}분 전까지는 도착하기 어려워요. 서둘러야 해요.</p>` : ''}
-      ${bar(L)}<div class="sls">${summaryLegs(L)}</div>
-      <p class="why">택시 시간은 입력한 예상치라 도로 상황에 따라 달라져요.</p></article>`;
-  }
-  const others = res.routes.filter(r => r !== best);
-  if (others.length) html += `<div class="r2s"><div class="r2-cap"><span>다른 경로</span><span>${rain ? '걷는 시간 짧은 순' : '늦게 나가도 되는 순'}</span></div>${others.map(r => rowCompact(r, res, D)).join('')}</div>`;
-
-  // 셔틀 시간표(12/17): 처음엔 추천 경로가 탈 셔틀의 앞차·탈 차·뒷차만, '전체 시간표 보기'를 눌러야 전체가 보인다
-  // (한 화면에 정보가 너무 많아 정신없다는 이용자 의견). 강조는 추천 경로가 타는 셔틀 하나만(동료피드백, 12/9)
-  const bp = best && best.plan.ok ? best.plan : null;
+/* 셔틀 시간표(12/17): 처음엔 고른 경로가 탈 셔틀의 앞차·탈 차·뒷차만, '전체 시간표 보기'를 눌러야 전체가 보인다
+   (한 화면에 정보가 너무 많아 정신없다는 이용자 의견). 강조는 고른 경로가 타는 셔틀 하나만(동료피드백, 12/9).
+   고른 경로 = 처음엔 추천 경로, '다른 경로'의 줄을 펼치면 그 경로(다른 경로로 가려는 사람도 맞춰 안내, 12/17) */
+function ttInner(sel, res, D, classT, isBest, open){
+  const bp = sel && sel.plan.ok ? sel.plan : null;
   const onAM = new Set(), onPM = new Set(), onS = new Set();
   if (bp && bp.mode === 'gbk') onAM.add(bp.base);
   if (bp && bp.mode === 'shuttle') (bp.board < 12*60 ? onAM : onPM).add(bp.board);
@@ -1213,13 +1195,15 @@ function renderResult(){
     const item = (t, lab, cls) => t === undefined ? '' : `<li class="${cls}"><span class="nl">${lab}</span><span class="nt">${txt(t)}</span><span class="na">${
       cls === 'prev' ? '타기 어려워요' : `위당관 <b class="mono">${fmt(arr(t))}</b> ${arrPill(arr(t), res.deadline, classT)}`}</span></li>`;
     near = `<ul class="near">${item(list[i-1], '앞차', 'prev')}${item(at, '탈 차', 'now')}${item(list[i+1], '뒷차', 'next')}</ul>`;
-  } else near = `<p class="hint near-none">추천 경로는 셔틀을 타지 않아요.</p>`;
+  }
+  const name = sel ? `${sel.stop.name} 경유` : '택시';
+  const forLine = `<p class="tts-for${nearSpec ? '' : ' near-none'}"><span>${isBest ? '추천' : '선택한 경로'}</span> ${name}${nearSpec ? '가 타는 셔틀' : sel && !sel.plan.ok ? '는 이 시각에 이용할 수 없어요' : sel ? '는 셔틀을 타지 않아요' : '라 셔틀을 타지 않아요'}${isBest ? '' : ' <button type="button" class="tts-back" id="ttBack">추천 경로로 보기</button>'}</p>`;
   const scsOn = res.routes.some(r => r.stop.scs);
   const scsBlock = scsOn ? `<span class="lab">신촌역 셔틀 · 홍익문고 앞 출발 → 성암관</span>${rows(SCS.filter(t => t < 14*60), onS)}
       <div class="hr gap"><span class="h mono">13</span><span class="ms">운행 없음 (12:35~14:20)</span></div>${rows(SCS.filter(t => t >= 14*60), onS)}
       <p class="hint">신촌역 셔틀은 총학생회 비상대책위원회가 운행해요. 시간표와 다를 수 있어요.</p>` : '';
-  const aside = `<aside class="ttside" id="ttside" aria-label="셔틀 시간표">
-      <div class="tts-h"><b>셔틀 시간표</b><span class="hint">평일</span><button type="button" class="tts-all" id="ttAll" aria-expanded="false">전체 시간표 보기</button></div>
+  return `<div class="tts-h"><b>셔틀 시간표</b><span class="hint">평일</span><button type="button" class="tts-all" id="ttAll" aria-expanded="${open}">${open ? '접기' : '전체 시간표 보기'}</button></div>
+      ${forLine}
       ${near}
       ${bp && bp.mode === 'gbk' ? `<p class="hint">경복궁역 시각은 백양누리 출발 약 ${K.gbkBoard}분 뒤로 추정했어요. 일찍 올 수 있어요.</p>` : ''}
       <div class="full">
@@ -1228,8 +1212,33 @@ function renderResult(){
       <span class="lab">오후 · 백양누리 출발 (무악학사 방면)</span>${rows(PM, onPM)}
       <p class="hint">두 노선 모두 청송대 삼거리를 지나요.${gbkOn && !(bp && bp.mode === 'gbk') ? ` 경복궁역 도착 시각은 백양누리 출발 약 ${K.gbkBoard}분 뒤로 추정했고, 일찍 올 수 있어요.` : ''}</p>
       ${scsBlock}
-      </div>
-    </aside>`;
+      </div>`;
+}
+
+function renderResult(){
+  const {res, D, classT, buffer, rain, tomorrow: tmr, depTmr: dTmr} = lastResult;
+  const best = res.routes.find(r => r.onTime);
+  let html = `<div class="cond"><span>${tmr ? '<b class="tmr">내일 기준</b> · ' : `${dTmr ? '<b class="tmr">내일</b> ' : ''}<b class="mono">${fmt(D)}</b> 출발 → `}<b class="mono">${fmt(classT)}</b> 수업${buffer ? ` · ${buffer}분 일찍` : ''}${rain ? (lastResult.rainAuto ? ' · 비 예보' : ' · 비') : ''}</span>`;
+  html += `</div>`;
+  if (res.routes.some(r => r.stop.kind === 'hub' && r.plan.ok && r.plan.state === 'gap' && r.plan.mode === 'walk'))
+    html += `<div class="note info">이 시간에는 백양누리 셔틀이 없어요(10:45~12:35). 걷는 시간이 짧은 경로를 고르세요.</div>`;
+
+  if (best) html += routeCard(best, res, D, rain);
+  else {
+    const L = taxiLegs(D), lateBy = res.taxi.arrive - res.deadline;
+    const tOk = res.taxi.onTime;
+    const tPill = arrPill(res.taxi.arrive, res.deadline, classT);
+    html += `<article class="rc best ${tOk ? '' : 'taxi'}">
+      <div class="rc-head"><span class="rc-tag">${tOk ? '택시 추천' : '가장 빠른 방법'}</span><span class="rc-name">${tOk ? '대중교통·셔틀로는 늦어요. 택시를 타세요' : '택시를 타도 늦어요. 그래도 가장 빨리 가는 방법이에요'}</span></div>
+      <div class="rc-top"><span class="rc-dur">${dur(res.taxi.arrive - D)}</span><span class="rc-arr">${fmt(res.taxi.arrive)} 도착 (예상)</span>${tPill}</div>
+      ${tOk && isHurry(res.taxi.arrive, classT) ? `<p class="hurry">수업 ${K.hurry}분 전까지는 도착하기 어려워요. 서둘러야 해요.</p>` : ''}
+      ${bar(L)}<div class="sls">${summaryLegs(L)}</div>
+      <p class="why">택시 시간은 입력한 예상치라 도로 상황에 따라 달라져요.</p></article>`;
+  }
+  const others = res.routes.filter(r => r !== best);
+  if (others.length) html += `<div class="r2s"><div class="r2-cap"><span>다른 경로</span><span>${rain ? '걷는 시간 짧은 순' : '늦게 나가도 되는 순'}</span></div>${others.map((r, i) => rowCompact(r, res, D).replace('<details class="r2">', `<details class="r2" data-i="${i}">`)).join('')}</div>`;
+
+  const aside = `<aside class="ttside" id="ttside" aria-label="셔틀 시간표">${ttInner(best, res, D, classT, true, false)}</aside>`;
   const basis = `<details class="basis"><summary>계산 기준</summary>
       <p>보통 걸음과 막히는 날 기준이에요. 뛰어야만 맞출 수 있는 경로는 늦지 않는 경로로 치지 않아요.</p>
       <p>모든 시각은 수업 시각 기준이에요. '늦어도 ○○:○○ 출발'은 수업 시각에 딱 맞게 도착하는 마지막 출발 시각이라, 그보다 일찍 나가는 게 안전해요. 수업 ${K.hurry}분 전보다 늦게 도착하면 '빠듯'으로 표시해요.</p>
@@ -1239,7 +1248,18 @@ function renderResult(){
       <p>날씨: 기상청 단기예보 조회서비스(공공데이터포털), 연세대 신촌캠퍼스 격자(nx 59, ny 127). 연세대 신촌캠퍼스가 속한 5km 격자의 예보예요. 등교 시간대(마감 시각 30분 전부터 마감 시각까지)와 겹치는 시간의 예보에 비·눈이 있으면 비 오는 날로 봐요.</p>
     </details>`;
   $('resultBody').innerHTML = `<div class="res-grid"><div class="res-main">${html}</div>${aside}</div>${basis}`;
-  $('ttAll').addEventListener('click', e => { const s = $('ttside'); const on = s.classList.toggle('all'); e.target.textContent = on ? '접기' : '전체 시간표 보기'; e.target.setAttribute('aria-expanded', on); });
+  const side = $('ttside');
+  const drawTT = r => { side.innerHTML = ttInner(r || best, res, D, classT, !r || r === best, side.classList.contains('all')); };
+  side.addEventListener('click', e => {
+    if (e.target.id === 'ttAll'){ const on = side.classList.toggle('all'); e.target.textContent = on ? '접기' : '전체 시간표 보기'; e.target.setAttribute('aria-expanded', on); }
+    if (e.target.id === 'ttBack') document.querySelectorAll('#resultBody details.r2[open]').forEach(d => { d.open = false; });
+  });
+  // '다른 경로'를 펼치면 시간표가 그 경로 기준으로 바뀐다. 한 번에 하나만 펼친다(어느 경로 기준인지 헷갈리지 않게)
+  const r2s = [...document.querySelectorAll('#resultBody details.r2')];
+  r2s.forEach(d => d.addEventListener('toggle', () => {
+    if (d.open){ r2s.forEach(o => { if (o !== d) o.open = false; }); drawTT(others[+d.dataset.i]); }
+    else if (!r2s.some(o => o.open)) drawTT(null);
+  }));
 }
 
 buildSetup();
