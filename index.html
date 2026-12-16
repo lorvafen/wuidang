@@ -265,6 +265,13 @@ input[type=time],input[type=text],select{font-size:15px;padding:6px 10px}
 .hr .ms span{font-size:11px;padding:0 5px}
 /* 처음엔 앞차·탈 차·뒷차만, 전체 시간표 보기를 누르면 전체 (12/17) */
 .ttside:not(.all) .full{display:none}
+.rc.picked{background:var(--card);box-shadow:inset 0 0 0 1.5px var(--mist)}
+.rc.picked .rc-tag{color:var(--ink2)}
+.r2.rec{box-shadow:inset 0 0 0 1.5px var(--blue);border-radius:14px;border-top-color:transparent;margin:2px 4px}
+.r2.rec + .r2{border-top:none}
+.r2-tag{font-size:11px;font-weight:600;color:var(--blue);margin-right:6px}
+.r2.pick summary::after{content:'›';color:var(--muted);font-size:16px;margin-left:-2px}
+.r2.pick summary{grid-template-columns:minmax(0,1fr) auto auto auto 8px}
 .tts-for{margin:0;font-size:12px;color:var(--ink2);display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
 .tts-for > span{font-size:11px;font-weight:600;color:var(--blue)}
 .tts-back{margin-left:auto;border:none;background:none;color:var(--blue);font-size:11px;padding:0;text-decoration:underline;text-underline-offset:2px}
@@ -1138,13 +1145,14 @@ function pill(r, deadline, classT){
   return arrPill(p.arrive, deadline, classT ?? deadline);
 }
 
-function routeCard(r, res, D, rain){
+function routeCard(r, res, D, rain, picked){
   const D2 = r.D ?? D, p = r.plan, L = legsOf(r, D2);
   const rainSh = rain && r.latestSh !== null && r.latest && r.latestSh !== r.latest.D ? ` · 셔틀로 가려면 <b class="mono">${fmt(r.latestSh)}</b>` : '';
-  return `<article class="rc best">
-    <div class="rc-head"><span class="rc-tag">추천</span><span class="rc-name">${r.stop.name} 경유</span><span class="rc-sub">${r.stop.sub}</span></div>
+  // picked: '다른 경로'에서 고른 경로를 맨 위에 자세히(12/17). 파란 테두리는 추천 경로에만
+  return `<article class="rc ${picked ? 'picked' : 'best'}">
+    <div class="rc-head"><span class="rc-tag">${picked ? '선택한 경로' : '추천'}</span><span class="rc-name">${r.stop.name} 경유</span><span class="rc-sub">${r.stop.sub}</span></div>
     <div class="rc-top"><span class="rc-dur">${dur(p.arrive - D2)}</span><span class="rc-arr">${fmt(p.arrive)} 도착</span>${pill(r, res.deadline, res.classT)}</div>
-    <div class="rc-leave">늦어도 <b class="mono">${fmt(r.latest.D)}</b> 출발${rainSh}${gbkWait(r) >= WAIT_LONG ? ` · <span class="waitflag">경복궁역 ${gbkWait(r)}분 대기</span>` : ''}</div>
+    <div class="rc-leave">${r.latest ? `늦어도 <b class="mono">${fmt(r.latest.D)}</b> 출발${r.latest.D < D2 ? ' · <span class="waitflag">이미 지났어요</span>' : ''}` : '이 수업 시각에는 이 경로로 맞출 수 없어요'}${rainSh}${gbkWait(r) >= WAIT_LONG ? ` · <span class="waitflag">경복궁역 ${gbkWait(r)}분 대기</span>` : ''}</div>
     ${isHurry(p.arrive, res.classT) ? `<p class="hurry">수업 ${K.hurry}분 전까지는 도착하기 어려워요. 서둘러야 해요.</p>` : ''}
     ${bar(L)}
     <div class="sls">${summaryLegs(L)}</div>
@@ -1152,14 +1160,14 @@ function routeCard(r, res, D, rain){
     <details class="more2"><summary>상세보기</summary>${timeline(L)}</details>
   </article>`;
 }
-function rowCompact(r, res, D){
+function rowCompact(r, res, D, rec){
   const D2 = r.D ?? D, p = r.plan, L = legsOf(r, D2);
   // 이용 불가인데 '늦어도' 시각이 나갈 시각보다 이르면(예: 오후 수업에 경복궁역 10:23) 이미 지난 시각이라 오해를 부른다 → 이유를 짧게
   const passed = !p.ok && r.latest && r.latest.D < D2;
   const leave = (passed ? (r.stop.kind === 'gbk' ? '오전 셔틀만 다녀요' : '이 시각엔 갈 수 없어요')
                 : r.latest ? `늦어도 <b class="mono">${fmt(r.latest.D)}</b>` : '시간 맞출 수 없음') + (gbkWait(r) >= WAIT_LONG ? ` · <span class="waitflag">대기 ${gbkWait(r)}분</span>` : '');
-  return `<details class="r2"><summary>
-      <span class="r2-name">${r.stop.name}</span>
+  return `<details class="r2${rec ? ' rec' : ''}${p.ok ? ' pick' : ''}" data-sid="${r.stop.id}"><summary>
+      <span class="r2-name">${rec ? '<span class="r2-tag">추천</span>' : ''}${r.stop.name}</span>
       <span class="r2-leave">${leave}</span>
       <span class="r2-arr mono">${p.ok ? fmt(p.arrive) : '--:--'}</span>
       ${pill(r, res.deadline, res.classT)}
@@ -1168,7 +1176,7 @@ function rowCompact(r, res, D){
 
 /* 셔틀 시간표(12/17): 처음엔 고른 경로가 탈 셔틀의 앞차·탈 차·뒷차만, '전체 시간표 보기'를 눌러야 전체가 보인다
    (한 화면에 정보가 너무 많아 정신없다는 이용자 의견). 강조는 고른 경로가 타는 셔틀 하나만(동료피드백, 12/9).
-   고른 경로 = 처음엔 추천 경로, '다른 경로'의 줄을 펼치면 그 경로(다른 경로로 가려는 사람도 맞춰 안내, 12/17) */
+   고른 경로 = 처음엔 추천 경로, '다른 경로'의 줄을 누르면 그 경로(맨 위 카드로 올라옴)(다른 경로로 가려는 사람도 맞춰 안내, 12/17) */
 function ttInner(sel, res, D, classT, isBest, open){
   const bp = sel && sel.plan.ok ? sel.plan : null;
   const onAM = new Set(), onPM = new Set(), onS = new Set();
@@ -1223,7 +1231,11 @@ function renderResult(){
   if (res.routes.some(r => r.stop.kind === 'hub' && r.plan.ok && r.plan.state === 'gap' && r.plan.mode === 'walk'))
     html += `<div class="note info">이 시간에는 백양누리 셔틀이 없어요(10:45~12:35). 걷는 시간이 짧은 경로를 고르세요.</div>`;
 
-  if (best) html += routeCard(best, res, D, rain);
+  // 고른 경로(12/17): '다른 경로' 줄을 누르면 그 경로가 맨 위 카드로 올라오고, 추천 경로는 접혀서 목록에 들어간다
+  let sel = lastResult.selId ? res.routes.find(r => r.stop.id === lastResult.selId) : null;
+  if (sel && (!sel.plan.ok || sel === best)) sel = null;
+  if (sel) html += routeCard(sel, res, D, rain, true);
+  else if (best) html += routeCard(best, res, D, rain);
   else {
     const L = taxiLegs(D), lateBy = res.taxi.arrive - res.deadline;
     const tOk = res.taxi.onTime;
@@ -1235,10 +1247,13 @@ function renderResult(){
       ${bar(L)}<div class="sls">${summaryLegs(L)}</div>
       <p class="why">택시 시간은 입력한 예상치라 도로 상황에 따라 달라져요.</p></article>`;
   }
-  const others = res.routes.filter(r => r !== best);
-  if (others.length) html += `<div class="r2s"><div class="r2-cap"><span>다른 경로</span><span>${rain ? '걷는 시간 짧은 순' : '늦게 나가도 되는 순'}</span></div>${others.map((r, i) => rowCompact(r, res, D).replace('<details class="r2">', `<details class="r2" data-i="${i}">`)).join('')}</div>`;
+  const top = sel || best;
+  const others = res.routes.filter(r => r !== top);
+  // 택시가 추천인 날 다른 경로를 고르면, 택시를 목록 맨 위에 '추천'으로 접어 둔다
+  const taxiRow = sel && !best ? `<details class="r2 rec pick" data-sid=""><summary><span class="r2-name"><span class="r2-tag">추천</span>택시</span><span class="r2-leave">예상 시간</span><span class="r2-arr mono">${fmt(res.taxi.arrive)}</span>${arrPill(res.taxi.arrive, res.deadline, classT)}</summary></details>` : '';
+  if (others.length) html += `<div class="r2s"><div class="r2-cap"><span>다른 경로 · 누르면 위에서 자세히 보여요</span><span>${rain ? '걷는 시간 짧은 순' : '늦게 나가도 되는 순'}</span></div>${taxiRow}${others.map(r => rowCompact(r, res, D, r === best)).join('')}</div>`;
 
-  const aside = `<aside class="ttside" id="ttside" aria-label="셔틀 시간표">${ttInner(best, res, D, classT, true, false)}</aside>`;
+  const aside = `<aside class="ttside ${lastResult.ttAll ? 'all' : ''}" id="ttside" aria-label="셔틀 시간표">${ttInner(top, res, D, classT, !sel, !!lastResult.ttAll)}</aside>`;
   const basis = `<details class="basis"><summary>계산 기준</summary>
       <p>보통 걸음과 막히는 날 기준이에요. 뛰어야만 맞출 수 있는 경로는 늦지 않는 경로로 치지 않아요.</p>
       <p>모든 시각은 수업 시각 기준이에요. '늦어도 ○○:○○ 출발'은 수업 시각에 딱 맞게 도착하는 마지막 출발 시각이라, 그보다 일찍 나가는 게 안전해요. 수업 ${K.hurry}분 전보다 늦게 도착하면 '빠듯'으로 표시해요.</p>
@@ -1249,16 +1264,15 @@ function renderResult(){
     </details>`;
   $('resultBody').innerHTML = `<div class="res-grid"><div class="res-main">${html}</div>${aside}</div>${basis}`;
   const side = $('ttside');
-  const drawTT = r => { side.innerHTML = ttInner(r || best, res, D, classT, !r || r === best, side.classList.contains('all')); };
+  const pickRoute = id => { lastResult.selId = id || null; renderResult(); const top = document.querySelector('#resultBody .rc'); if (top) top.scrollIntoView({behavior: 'smooth', block: 'start'}); };
   side.addEventListener('click', e => {
-    if (e.target.id === 'ttAll'){ const on = side.classList.toggle('all'); e.target.textContent = on ? '접기' : '전체 시간표 보기'; e.target.setAttribute('aria-expanded', on); }
-    if (e.target.id === 'ttBack') document.querySelectorAll('#resultBody details.r2[open]').forEach(d => { d.open = false; });
+    if (e.target.id === 'ttAll'){ const on = side.classList.toggle('all'); lastResult.ttAll = on; e.target.textContent = on ? '접기' : '전체 시간표 보기'; e.target.setAttribute('aria-expanded', on); }
+    if (e.target.id === 'ttBack') pickRoute(null);
   });
-  // '다른 경로'를 펼치면 시간표가 그 경로 기준으로 바뀐다. 한 번에 하나만 펼친다(어느 경로 기준인지 헷갈리지 않게)
-  const r2s = [...document.querySelectorAll('#resultBody details.r2')];
-  r2s.forEach(d => d.addEventListener('toggle', () => {
-    if (d.open){ r2s.forEach(o => { if (o !== d) o.open = false; }); drawTT(others[+d.dataset.i]); }
-    else if (!r2s.some(o => o.open)) drawTT(null);
+  // 갈 수 있는 경로 줄은 누르면 맨 위로(펼치지 않음). 이용 불가 줄은 지금처럼 펼쳐서 이유를 보여 준다
+  document.querySelectorAll('#resultBody details.r2.pick > summary').forEach(sm => sm.addEventListener('click', e => {
+    e.preventDefault(); const d = sm.parentElement;
+    pickRoute(d.classList.contains('rec') ? null : d.dataset.sid);
   }));
 }
 
