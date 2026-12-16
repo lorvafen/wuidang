@@ -142,7 +142,7 @@ button{font:inherit;cursor:pointer}
 .pill.late{background:var(--late-soft);color:var(--late)}
 .pill.na{background:var(--canvas);color:var(--muted)}
 .pill.warn{background:var(--warn-soft);color:var(--warn)}
-#bufLab .sub{display:block;font-size:12px;font-weight:400;color:var(--muted);margin-top:2px}
+.hurry{margin:0;font-size:13px;font-weight:500;color:var(--warn)}
 .more2 summary{cursor:pointer;color:var(--blue);font-size:14px;width:max-content;text-decoration:underline;text-underline-offset:2px}
 .tl{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:52px 18px minmax(0,1fr);column-gap:10px}
 .tl li{display:contents}
@@ -532,15 +532,6 @@ input:focus,select:focus{background:var(--card);border-color:var(--blue);box-sha
       </div>
       <p class="hint" id="depHint"></p>
       <p class="hint warn" id="classHint" hidden></p>
-      <div class="q">
-        <span class="lab" id="bufLab">몇 분 일찍 도착할까요? <small class="sub">차가 막히거나 배차가 늦을 때를 대비한 여유예요</small></span>
-        <div class="chips" role="radiogroup" aria-labelledby="bufLab">
-          <label><input type="radio" name="buf" value="0" checked>딱 맞게</label>
-          <label><input type="radio" name="buf" value="5">5분</label>
-          <label><input type="radio" name="buf" value="10">10분</label>
-          <label><input type="radio" name="buf" value="15">15분</label>
-        </div>
-      </div>
       <label class="switch" for="rain">
         <span><b>비 오는 날</b><small id="rainSub">늦지 않으면 걷기보다 셔틀을 먼저 안내해요</small></span>
         <input type="checkbox" id="rain">
@@ -581,7 +572,8 @@ const K = {
   hubWalk: 14,       // 백양누리 → 위당관 도보 (카카오 추정)
   hubShuttleWalk: 4, // 셔틀 이용 시 걷는 시간(하차 후)
   shuttleMaxLater: 10, // 셔틀이 걷기보다 이만큼(분) 넘게 늦게 도착하면 셔틀을 고르지 않는다(긴 대기 방지, 12/9)
-  shuttleSafe: 3,    // 맑은 날: 셔틀로 가도 목표보다 이만큼(분) 일찍 도착하면 '늦을 걱정 없음' → 덜 걷는 셔틀 (12/9)
+  hurry: 10,         // 수업 이 시간(분) 전보다 늦게 도착하면 노란색 '빠듯'(서둘러야 해요) (12/17)
+  shuttleSafe: 10,   // 맑은 날: 셔틀로도 수업 이만큼(분) 전에 도착하면 '늦을 걱정 없음' → 덜 걷는 셔틀. 12/17 '빠듯' 기준과 맞춤(전에는 목표보다 3분)
   gbkCatch: 8,       // 백양누리 출발 후 이 시간 안에 경복궁역에 있어야 탑승 (이른 쪽 가정)
   gbkBoard: 10,      // 백양누리 출발 후 경복궁역 출발 (추정)
   gbkToRoom: 13,     // 경복궁역 → 위당관 (11~13분 중 최댓값)
@@ -638,11 +630,13 @@ function planAt(stop, pre, D, deadline, rain){
       if (walkArr <= deadline && (sh || scs)) return {...walk, alt, rainFallback:true};
     }
     /* 맑은 날(12/9, 동료피드백 뒤 이용자 결정):
-       늦을 걱정이 없으면(셔틀로도 목표보다 shuttleSafe분 이상 일찍 도착) 덜 걷는 셔틀,
+       늦을 걱정이 없으면(셔틀로도 수업 shuttleSafe분 전까지 도착) 덜 걷는 셔틀,
        늦을 여지가 있으면 걷기(뛰어서라도 맞출 수 있으니). 걸어도 늦으면 가장 빨리 도착하는 것 */
     const safe = [sh, scs].filter(o => o && o.arrive <= deadline - K.shuttleSafe && o.arrive - walkArr <= K.shuttleMaxLater).sort((a,b) => a.walkMin - b.walkMin || a.arrive - b.arrive);
     if (safe.length) return {...safe[0], alt, bySafe: safe[0].arrive > fastest};
-    if (walkArr <= deadline) return {...walk, alt, tight: [sh, scs].some(o => o && o.arrive <= deadline)};
+    // 빠듯할 때: 걷기가 셔틀보다 늦지 않으면 걷기(뛰어서 당길 수 있으니). 셔틀이 더 빠르면 셔틀(12/17: 기준이 10분으로 넓어져, 더 늦는 걷기를 고르지 않게)
+    const ridesOk = [sh, scs].filter(o => o && o.arrive <= deadline);
+    if (walkArr <= deadline && ridesOk.every(o => walkArr <= o.arrive)) return {...walk, alt, tight: ridesOk.length > 0};
     // 걸어도 늦으면 가장 빨리 도착하는 것. 도착이 같으면 걷기(뛰면 더 당길 수 있으니)
     const pick = opts.slice().sort((a,b) => a.arrive - b.arrive || (a.mode === 'walk' ? -1 : b.mode === 'walk' ? 1 : a.walkMin - b.walkMin))[0];
     return {...pick, alt};
@@ -955,7 +949,7 @@ function applyWx(){
   }
   if (classProblem()){ el.innerHTML = '수업 시각을 확인하면 그 시간대 날씨를 보여 드려요.'; return; }
   const classT = $('classT').value ? toMin($('classT').value) : 540;
-  const buffer = +document.querySelector('input[name=buf]:checked').value;
+  const buffer = 0;   // 12/17부터 '몇 분 일찍' 설정 없음: 모든 계산은 수업 시각 기준
   const n = new Date(), nowInfo = {date: ymdOf(n), min: n.getHours() * 60 + n.getMinutes()};
   updateDepTmr();
   const day = new Date(n); if (tomorrow || depTmr) day.setDate(day.getDate() + 1);
@@ -983,7 +977,6 @@ function applyWx(){
   rainNote(sub, j);
 }
 ['classT', 'depT'].forEach(id => $(id).addEventListener('input', () => applyWx()));
-document.querySelectorAll('input[name=buf]').forEach(r => r.addEventListener('change', () => applyWx()));
 $('nowBtn').addEventListener('click', () => applyWx());
 /* ===== 날씨 끝 ===== */
 
@@ -1000,7 +993,7 @@ $('toResult').addEventListener('click', () => {
   showErr('err-today', errs);
   if (errs.length) return;
   const classT = toMin($('classT').value);
-  const buffer = +document.querySelector('input[name=buf]:checked').value, rain = $('rain').checked;
+  const buffer = 0, rain = $('rain').checked;   // 12/17: 수업 시각 기준
   if (tomorrow){
     const res = evaluateTomorrow(cfg, classT, buffer, rain);
     lastResult = {res, D: res.D0, classT, buffer, rain, rainAuto, tomorrow: true};
@@ -1126,13 +1119,15 @@ function why(r){
   }
   return `${s.name}에서 위당관까지 도보 약 ${s.walk}분(카카오맵 추정).`;
 }
-/* 도착 표시: 목표(수업 − 일찍 도착)보다 늦어도 수업 전이면 '수업 ○분 전'(노랑), 수업보다 늦으면 '○분 지각'.
-   예전에는 목표 기준으로만 '○분 늦음'이라 12시 수업·5분 일찍에서 12:01 도착이 '6분 늦음'으로 보였다(동료피드백 12/9) */
+/* 도착 표시(12/17, 모두 수업 시각 기준): 수업 hurry분 전까지 도착이면 '수업 ○분 전'(초록),
+   그보다 늦지만 수업 전이면 '수업 ○분 전 · 빠듯'(노랑, 서둘러야 함), 수업보다 늦으면 '○분 지각'(빨강).
+   12/9에는 '몇 분 일찍' 목표 기준 '○분 여유'였는데, 목표와 수업 두 기준이 섞여 헷갈려 하나로 합쳤다 */
+const isHurry = (arrive, classT) => arrive <= classT && classT - arrive < K.hurry;
 function arrPill(arrive, deadline, classT){
-  const d = deadline - arrive;
-  if (d >= 0) return `<span class="pill ok">${d === 0 ? '딱 맞게' : d + '분 여유'}</span>`;
-  if (arrive <= classT) return `<span class="pill warn">${arrive === classT ? '수업 시각에 도착' : '수업 ' + (classT - arrive) + '분 전 도착'}</span>`;
-  return `<span class="pill late">${arrive - classT}분 지각</span>`;
+  const c = classT ?? deadline, d = c - arrive;
+  if (d < 0) return `<span class="pill late">${-d}분 지각</span>`;
+  const txt = d === 0 ? '수업 시각에 도착' : `수업 ${d}분 전`;
+  return d >= K.hurry ? `<span class="pill ok">${txt}</span>` : `<span class="pill warn">${txt} · 빠듯</span>`;
 }
 function pill(r, deadline, classT){
   const p = r.plan;
@@ -1147,6 +1142,7 @@ function routeCard(r, res, D, rain){
     <div class="rc-head"><span class="rc-tag">추천</span><span class="rc-name">${r.stop.name} 경유</span><span class="rc-sub">${r.stop.sub}</span></div>
     <div class="rc-top"><span class="rc-dur">${dur(p.arrive - D2)}</span><span class="rc-arr">${fmt(p.arrive)} 도착</span>${pill(r, res.deadline, res.classT)}</div>
     <div class="rc-leave">늦어도 <b class="mono">${fmt(r.latest.D)}</b> 출발${rainSh}${gbkWait(r) >= WAIT_LONG ? ` · <span class="waitflag">경복궁역 ${gbkWait(r)}분 대기</span>` : ''}</div>
+    ${isHurry(p.arrive, res.classT) ? `<p class="hurry">수업 ${K.hurry}분 전까지는 도착하기 어려워요. 서둘러야 해요.</p>` : ''}
     ${bar(L)}
     <div class="sls">${summaryLegs(L)}</div>
     <p class="why">${why(r)}</p>
@@ -1183,6 +1179,7 @@ function renderResult(){
     html += `<article class="rc best ${tOk ? '' : 'taxi'}">
       <div class="rc-head"><span class="rc-tag">${tOk ? '택시 추천' : '가장 빠른 방법'}</span><span class="rc-name">${tOk ? '대중교통·셔틀로는 늦어요. 택시를 타세요' : '택시를 타도 늦어요. 그래도 가장 빨리 가는 방법이에요'}</span></div>
       <div class="rc-top"><span class="rc-dur">${dur(res.taxi.arrive - D)}</span><span class="rc-arr">${fmt(res.taxi.arrive)} 도착 (예상)</span>${tPill}</div>
+      ${tOk && isHurry(res.taxi.arrive, classT) ? `<p class="hurry">수업 ${K.hurry}분 전까지는 도착하기 어려워요. 서둘러야 해요.</p>` : ''}
       ${bar(L)}<div class="sls">${summaryLegs(L)}</div>
       <p class="why">택시 시간은 입력한 예상치라 도로 상황에 따라 달라져요.</p></article>`;
   }
@@ -1235,6 +1232,7 @@ function renderResult(){
     </aside>`;
   const basis = `<details class="basis"><summary>계산 기준</summary>
       <p>보통 걸음과 막히는 날 기준이에요. 뛰어야만 맞출 수 있는 경로는 늦지 않는 경로로 치지 않아요.</p>
+      <p>모든 시각은 수업 시각 기준이에요. '늦어도 ○○:○○ 출발'은 수업 시각에 딱 맞게 도착하는 마지막 출발 시각이라, 그보다 일찍 나가는 게 안전해요. 수업 ${K.hurry}분 전보다 늦게 도착하면 '빠듯'으로 표시해요.</p>
       <p>셔틀: <a href="https://www.yonsei.ac.kr/sc/363/subview.do" target="_blank" rel="noopener">연세대학교 신촌 셔틀버스 안내</a> 2026-2학기(9/1~12/21, 평일). 백양누리 → 위당관 약 7분, 경복궁역 → 위당관 13분으로 계산.</p>
       <p>신촌역 셔틀: 연세대학교 총학생회 비상대책위원회 운행 안내(인스타그램) 2026-2학기(9/1~12/21, 평일). 신촌역 홍익문고 앞(3번 출구 쪽)에서 타고 성암관에서 내려요. 탑승 → 성암관 약 ${K.scsRide}분은 시간표에서 거꾸로 셈한 추정이고, 실제 운행이 시간표와 다를 수 있어요.</p>
       <p>도보: 카카오맵 도보 길찾기 추정치(시속 4km). 신촌역 → 백양누리는 2호선 2번 출구 → 백양누리(스타벅스 연세백양로점) 15분(933m, 2026-12-09 다시 잼), 그 밖은 2026-11-03 기준이에요.</p>
