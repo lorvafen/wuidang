@@ -263,17 +263,29 @@ input[type=time],input[type=text],select{font-size:15px;padding:6px 10px}
 .hr .h{font-size:12px}
 .hr .ms{gap:3px}
 .hr .ms span{font-size:11px;padding:0 5px}
-/* 모바일: 관련 시간대만 */
-.ttside:not(.all) .hr:not(.rel),.ttside:not(.all) .lab:not(.rel),.ttside:not(.all) .full-only{display:none}
+/* 처음엔 앞차·탈 차·뒷차만, 전체 시간표 보기를 누르면 전체 (12/17) */
+.ttside:not(.all) .full{display:none}
+.ttside .full{display:flex;flex-direction:column;gap:2px}
+.near{list-style:none;margin:2px 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.near li{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:6px 10px;border-radius:10px;background:var(--canvas);font-size:12px;color:var(--ink2)}
+.near li.now{background:var(--warn-soft);color:var(--ink)}
+.near li.prev{opacity:.55}
+.near .nl{font-size:11px;font-weight:600;color:var(--muted);min-width:30px}
+.near li.now .nl{color:var(--warn)}
+.near .na{margin-left:auto;display:flex;align-items:center;gap:6px}
+.near .pill{font-size:11px;padding:1px 6px}
+.prs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:3px;padding-top:2px}
+.prs span{font-size:11px;padding:1px 6px;border-radius:6px;background:var(--grey100,var(--canvas));color:var(--ink2);text-align:center;white-space:nowrap}
+.prs span i{font-style:normal;color:var(--muted);margin:0 2px}
+.prs span.on{background:var(--m-shuttle);color:#fff;font-weight:500}
+.prs span.on i{color:#fff}
+.prs span.past{opacity:.4}
 .basis{font-size:11px}
 
 @media (min-width:800px){
   .wrap{max-width:1040px;padding-block:20px 32px;gap:16px}
   body[data-view="setup"] .wrap,body[data-view="today"] .wrap{max-width:560px}
   .res-grid{grid-template-columns:minmax(0,1fr) 300px;gap:16px}
-  .ttside .hr,.ttside .lab,.ttside .full-only{display:grid}
-  .ttside .lab,.ttside .full-only{display:block}
-  .tts-all{display:none}
 }
 .lab-row{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:24px}
 .lab-row #nowBtn{height:22px;padding:0 10px;font-size:11px}
@@ -282,10 +294,6 @@ input[type=time],input[type=text],select{font-size:15px;padding:6px 10px}
 .pair .q input[type=time]{display:block;width:100%;min-width:0;max-width:100%;-webkit-appearance:none;appearance:none;height:40px;text-align:left}
 input[type=time]::-webkit-date-and-time-value{text-align:left}
 input[type=time]::-webkit-datetime-edit{padding:0}
-@media (min-width:800px){
-  .ttside:not(.all) .hr:not(.rel){display:grid}
-  .ttside:not(.all) .lab:not(.rel),.ttside:not(.all) .full-only{display:block}
-}
 .waitflag{color:var(--warn);font-weight:500}
 /* 날씨 (확장 E1~E3) */
 .wx{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;font-size:13px;line-height:1.45;color:var(--ink2);background:var(--canvas);border-radius:12px;padding:8px 12px;margin:0}
@@ -1181,40 +1189,49 @@ function renderResult(){
   const others = res.routes.filter(r => r !== best);
   if (others.length) html += `<div class="r2s"><div class="r2-cap"><span>다른 경로</span><span>${rain ? '걷는 시간 짧은 순' : '늦게 나가도 되는 순'}</span></div>${others.map(r => rowCompact(r, res, D)).join('')}</div>`;
 
-  // 셔틀 시간표: 모바일은 관련 시간대만, 넓은 화면은 전체
-  // 시간표 강조는 추천 경로가 타는 셔틀 하나만(다른 경로까지 강조하면 왜 켜졌는지 헷갈린다는 동료피드백, 12/9)
-  const used = new Map(), usedS = new Map(), usedG = new Map();
-  [best].filter(r => r && r.plan.ok).forEach(r => {
-    if (r.plan.mode === 'shuttle') used.set(r.plan.board, `백양누리 출발 · ${r.stop.name} 경로`);
-    if (r.plan.mode === 'gbk') usedG.set(r.plan.board, '경복궁역 1번 출구 (약, 추정)');
-    if (r.plan.mode === 'scs') usedS.set(r.plan.board, '홍익문고 앞 출발 · 신촌역 셔틀');
-  });
+  // 셔틀 시간표(12/17): 처음엔 추천 경로가 탈 셔틀의 앞차·탈 차·뒷차만, '전체 시간표 보기'를 눌러야 전체가 보인다
+  // (한 화면에 정보가 너무 많아 정신없다는 이용자 의견). 강조는 추천 경로가 타는 셔틀 하나만(동료피드백, 12/9)
+  const bp = best && best.plan.ok ? best.plan : null;
+  const onAM = new Set(), onPM = new Set(), onS = new Set();
+  if (bp && bp.mode === 'gbk') onAM.add(bp.base);
+  if (bp && bp.mode === 'shuttle') (bp.board < 12*60 ? onAM : onPM).add(bp.board);
+  if (bp && bp.mode === 'scs') onS.add(bp.board);
   const gbkOn = res.routes.some(r => r.stop.kind === 'gbk');
-  const GBK_AT = AM.map(t => t + K.gbkBoard);   // 경복궁역 도착(추정) = 백양누리 출발 + 약 10분
-  const h0 = Math.floor(D / 60), h1 = Math.floor(Math.max(classT, ...used.keys(), ...usedS.keys(), ...usedG.keys()) / 60);
-  const rel = h => h >= h0 && h <= h1;
   const byHour = list => { const m = {}; list.forEach(t => { (m[Math.floor(t/60)] = m[Math.floor(t/60)] || []).push(t); }); return m; };
-  const rows = (list, u = used, isRel = rel) => Object.entries(byHour(list)).map(([h, ts]) =>
-    `<div class="hr ${isRel(+h) ? 'rel' : ''}"><span class="h mono">${String(h).padStart(2,'0')}</span><span class="ms">${ts.map(t =>
-      `<span class="mono ${u.has(t) ? 'on' : (t < D ? 'past' : '')}">${String(t % 60).padStart(2,'0')}</span>`).join('')}</span></div>`).join('');
-  const anyRel = list => list.some(t => rel(Math.floor(t / 60)));
-  const gapRel = rel(11) || rel(12) && D < 12*60+35;
-  const usedTxt = [...used.entries(), ...usedS.entries(), ...usedG.entries()].sort((a,b) => a[0]-b[0]).map(([t, w]) => `<span><b class="mono">${fmt(t)}</b> ${w}</span>`).join('');
+  const chipCls = (t, u) => u.has(t) ? 'on' : (t < D ? 'past' : '');
+  const rows = (list, u) => Object.entries(byHour(list)).map(([h, ts]) =>
+    `<div class="hr"><span class="h mono">${String(h).padStart(2,'0')}</span><span class="ms">${ts.map(t =>
+      `<span class="mono ${chipCls(t, u)}">${String(t % 60).padStart(2,'0')}</span>`).join('')}</span></div>`).join('');
+  // 경복궁역을 쓰는 날: 오전 노선을 '백양누리 출발 → 경복궁역 도착(추정)' 짝으로 보여 준다
+  const pairs = list => `<div class="prs">${list.map(t => `<span class="mono ${chipCls(t, onAM)}">${fmt(t)}<i>→</i>${fmt(t + K.gbkBoard)}</span>`).join('')}</div>`;
+  // 앞차·탈 차·뒷차
+  let near = '';
+  const nearSpec = !bp ? null
+    : bp.mode === 'gbk' ? {list: AM, at: bp.base, txt: t => `백양누리 <b class="mono">${fmt(t)}</b> → 경복궁역 <b class="mono">${fmt(t + K.gbkBoard)}</b>`, arr: t => t + K.gbkBoard + K.gbkToRoom}
+    : bp.mode === 'shuttle' ? {list: SHUTTLE, at: bp.board, txt: t => `백양누리 <b class="mono">${fmt(t)}</b> 출발`, arr: t => t + K.hubRide}
+    : bp.mode === 'scs' ? {list: SCS, at: bp.board, txt: t => `신촌역 홍익문고 앞 <b class="mono">${fmt(t)}</b> 출발`, arr: t => t + K.scsRide + K.taxiWalk}
+    : null;
+  if (nearSpec){
+    const {list, at, txt, arr} = nearSpec, i = list.indexOf(at);
+    const item = (t, lab, cls) => t === undefined ? '' : `<li class="${cls}"><span class="nl">${lab}</span><span class="nt">${txt(t)}</span><span class="na">${
+      cls === 'prev' ? '타기 어려워요' : `위당관 <b class="mono">${fmt(arr(t))}</b> ${arrPill(arr(t), res.deadline, classT)}`}</span></li>`;
+    near = `<ul class="near">${item(list[i-1], '앞차', 'prev')}${item(at, '탈 차', 'now')}${item(list[i+1], '뒷차', 'next')}</ul>`;
+  } else near = `<p class="hint near-none">추천 경로는 셔틀을 타지 않아요.</p>`;
   const scsOn = res.routes.some(r => r.stop.scs);
-  // 휴대폰에서는 신촌역 셔틀 표를 접어 둔다(탈 시각은 위 요약 줄에 나옴, 한 화면 유지). 전체 보기에서 펼쳐짐
-  const scsRel = () => false;
-  const scsBlock = scsOn ? `<span class="lab">신촌역 셔틀 · 홍익문고 앞 출발 → 성암관</span>${rows(SCS.filter(t => t < 14*60), usedS, scsRel)}
-      <div class="hr gap"><span class="h mono">13</span><span class="ms">운행 없음 (12:35~14:20)</span></div>${rows(SCS.filter(t => t >= 14*60), usedS, scsRel)}
-      <p class="hint full-only">신촌역 셔틀은 총학생회 비상대책위원회가 운행해요. 시간표와 다를 수 있어요.</p>` : '';
+  const scsBlock = scsOn ? `<span class="lab">신촌역 셔틀 · 홍익문고 앞 출발 → 성암관</span>${rows(SCS.filter(t => t < 14*60), onS)}
+      <div class="hr gap"><span class="h mono">13</span><span class="ms">운행 없음 (12:35~14:20)</span></div>${rows(SCS.filter(t => t >= 14*60), onS)}
+      <p class="hint">신촌역 셔틀은 총학생회 비상대책위원회가 운행해요. 시간표와 다를 수 있어요.</p>` : '';
   const aside = `<aside class="ttside" id="ttside" aria-label="셔틀 시간표">
-      <div class="tts-h"><b>셔틀 시간표</b><span class="hint">출발 시각 · 평일</span><button type="button" class="tts-all" id="ttAll">전체 보기</button></div>
-      ${usedTxt ? `<div class="usedl"><span class="hint">추천 경로가 타는 셔틀</span>${usedTxt}</div>` : ''}
-      <span class="lab ${anyRel(AM) ? 'rel' : ''}">오전 · 백양누리 출발 (경복궁역 순환)</span>${rows(AM)}
-      ${gbkOn ? `<span class="lab ${anyRel(GBK_AT) ? 'rel' : ''}">오전 · 경복궁역 1번 출구 도착 (추정)</span>${rows(GBK_AT, usedG)}` : ''}
-      <div class="hr gap ${gapRel ? 'rel' : ''}"><span class="h mono">11</span><span class="ms">운행 없음 (10:45~12:35)</span></div>
-      <span class="lab ${anyRel(PM) ? 'rel' : ''}">오후 · 무악학사 방면</span>${rows(PM)}
-      <p class="hint full-only">두 노선 모두 청송대 삼거리를 지나요. 경복궁역 도착 시각은 백양누리 출발 약 ${K.gbkBoard}분 뒤로 추정했고, 일찍 올 수 있어요.</p>
+      <div class="tts-h"><b>셔틀 시간표</b><span class="hint">평일</span><button type="button" class="tts-all" id="ttAll" aria-expanded="false">전체 시간표 보기</button></div>
+      ${near}
+      ${bp && bp.mode === 'gbk' ? `<p class="hint">경복궁역 시각은 백양누리 출발 약 ${K.gbkBoard}분 뒤로 추정했어요. 일찍 올 수 있어요.</p>` : ''}
+      <div class="full">
+      ${gbkOn ? `<span class="lab">오전 · 백양누리 출발 → 경복궁역 1번 출구 도착 (추정)</span>${pairs(AM)}` : `<span class="lab">오전 · 백양누리 출발 (경복궁역 순환)</span>${rows(AM, onAM)}`}
+      <div class="hr gap"><span class="h mono">11</span><span class="ms">운행 없음 (10:45~12:35)</span></div>
+      <span class="lab">오후 · 백양누리 출발 (무악학사 방면)</span>${rows(PM, onPM)}
+      <p class="hint">두 노선 모두 청송대 삼거리를 지나요.${gbkOn && !(bp && bp.mode === 'gbk') ? ` 경복궁역 도착 시각은 백양누리 출발 약 ${K.gbkBoard}분 뒤로 추정했고, 일찍 올 수 있어요.` : ''}</p>
       ${scsBlock}
+      </div>
     </aside>`;
   const basis = `<details class="basis"><summary>계산 기준</summary>
       <p>보통 걸음과 막히는 날 기준이에요. 뛰어야만 맞출 수 있는 경로는 늦지 않는 경로로 치지 않아요.</p>
@@ -1224,7 +1241,7 @@ function renderResult(){
       <p>날씨: 기상청 단기예보 조회서비스(공공데이터포털), 연세대 신촌캠퍼스 격자(nx 59, ny 127). 연세대 신촌캠퍼스가 속한 5km 격자의 예보예요. 등교 시간대(마감 시각 30분 전부터 마감 시각까지)와 겹치는 시간의 예보에 비·눈이 있으면 비 오는 날로 봐요.</p>
     </details>`;
   $('resultBody').innerHTML = `<div class="res-grid"><div class="res-main">${html}</div>${aside}</div>${basis}`;
-  $('ttAll').addEventListener('click', e => { const s = $('ttside'); s.classList.toggle('all'); e.target.textContent = s.classList.contains('all') ? '접기' : '전체 보기'; });
+  $('ttAll').addEventListener('click', e => { const s = $('ttside'); const on = s.classList.toggle('all'); e.target.textContent = on ? '접기' : '전체 시간표 보기'; e.target.setAttribute('aria-expanded', on); });
 }
 
 buildSetup();
