@@ -142,6 +142,7 @@ button{font:inherit;cursor:pointer}
 .pill.late{background:var(--late-soft);color:var(--late)}
 .pill.na{background:var(--canvas);color:var(--muted)}
 .pill.warn{background:var(--warn-soft);color:var(--warn)}
+.rc-leave .ontime{font-size:12px;color:var(--muted)}
 .hurry{margin:0;font-size:13px;font-weight:500;color:var(--warn)}
 .more2 summary{cursor:pointer;color:var(--blue);font-size:14px;width:max-content;text-decoration:underline;text-underline-offset:2px}
 .tl{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:52px 18px minmax(0,1fr);column-gap:10px}
@@ -1160,7 +1161,7 @@ function routeCard(r, res, D, rain, picked){
   return `<article class="rc ${picked ? 'picked' : 'best'}">
     <div class="rc-head"><span class="rc-tag">${picked ? '선택한 경로' : '추천'}</span><span class="rc-name">${r.stop.name} 경유</span><span class="rc-sub">${r.stop.sub}</span></div>
     <div class="rc-top"><span class="rc-dur">${dur(p.arrive - D2)}</span><span class="rc-arr">${fmt(p.arrive)} 도착</span>${pill(r, res.deadline, res.classT)}</div>
-    <div class="rc-leave">${r.latest ? `늦어도 <b class="mono">${fmt(r.latest.D)}</b> 출발${r.latest.D < D2 ? ' · <span class="waitflag">이미 지났어요</span>' : ''}` : '이 수업 시각에는 이 경로로 맞출 수 없어요'}${rainSh}${gbkWait(r) >= WAIT_LONG ? ` · <span class="waitflag">경복궁역 ${hm(gbkWait(r))} 대기</span>` : ''}</div>
+    <div class="rc-leave">${r.latest ? `늦어도 <b class="mono">${fmt(r.latest.D)}</b> 출발 <small class="ontime">(정각 도착)</small>${r.latest.D < D2 ? ' · <span class="waitflag">이미 지났어요</span>' : ''}` : '이 수업 시각에는 이 경로로 맞출 수 없어요'}${rainSh}${gbkWait(r) >= WAIT_LONG ? ` · <span class="waitflag">경복궁역 ${hm(gbkWait(r))} 대기</span>` : ''}</div>
     ${isHurry(p.arrive, res.classT) ? `<p class="hurry">수업 ${K.hurry}분 전까지는 도착하기 어려워요. 서둘러야 해요.</p>` : ''}
     ${bar(L)}
     <div class="sls">${summaryLegs(L)}</div>
